@@ -636,6 +636,19 @@ const STYLE_TILES: usize = 6;
 const STYLE_TILES_COMPACT: usize = 3;
 
 /// The Home tab's Styles gallery.
+/// Width in points available to a style tile's sample letters.
+const STYLE_SAMPLE_W: f32 = 68.0;
+
+/// Pixels from the left edge to the last column of `img` that differs from its top-left pixel
+/// (the paper): how wide the sample is drawn.
+fn ink_width(img: &egui::ColorImage) -> f32 {
+    let [w, h] = img.size;
+    let Some(bg) = img.pixels.first().copied() else { return w as f32 };
+    let far = |a: u8, b: u8| a.abs_diff(b) > 24;
+    let differs = |c: egui::Color32| far(c.r(), bg.r()) || far(c.g(), bg.g()) || far(c.b(), bg.b()) || far(c.a(), bg.a());
+    (0..w).rev().find(|&x| (0..h).any(|y| img.pixels.get(y * w + x).is_some_and(|c| differs(*c)))).map_or(w as f32, |x| (x + 2) as f32)
+}
+
 pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
     let t = Tokens::get(ui.ctx());
     let current = state.get("style").and_then(Value::as_str).unwrap_or("Normal").to_string();
@@ -667,7 +680,9 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
         let dark_page = app.session.view.dark_mode;
         let key = format!("style:{id}:{skey}:{ppp}:{lang}:{dark_page}");
         let doc = &app.session.doc;
-        let tex = app.previews.get_or(ui.ctx(), &key, || {
+        let ctx = ui.ctx().clone();
+        let ink_id = ui.scope_id().with(("style_tile_ink", &key));
+        let tex = app.previews.get_or(&ctx, &key, || {
             // Sample letters in the interface's script (`АаБбВвГг` in Russian).
             let mut p = Paragraph::with_text(tl!("AaBbCcDd"), CharProps::default()).styled(id);
             p.props.space_before = Some(0.0);
@@ -677,12 +692,19 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
             p.props.indent_left = Some(if first.is_finite() { (-first).max(0.0) } else { 0.0 });
             p.props.borders = None;
             p.props.shading = None;
-            style_snippet(doc, p, 220.0, 30.0, ppp, 1.0, dark_page)
+            let img = style_snippet(doc, p, 220.0, 30.0, ppp, 1.0, dark_page)?;
+            // Remember how wide the sample really is, so a big heading style is shrunk to fit its
+            // tile instead of being cut off mid-letter.
+            let ink = ink_width(&img);
+            ctx.data_mut(|d| d.insert_temp(ink_id, ink));
+            Some(img)
         });
         if let Some(h) = tex {
             let sz = h.size_vec2() / ppp;
-            let ir = Rect::from_min_size(pos2(r.min.x + 3.0, r.min.y + 4.0), sz.min(vec2(68.0, 32.0)));
-            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2((ir.width() / sz.x).min(1.0), (ir.height() / sz.y).min(1.0)));
+            let ink = ui.data(|d| d.get_temp::<f32>(ink_id)).unwrap_or(sz.x);
+            let fit = (STYLE_SAMPLE_W * ppp / ink.max(1.0)).min(1.0);
+            let ir = Rect::from_min_size(pos2(r.min.x + 3.0, r.min.y + 4.0), (sz * fit).min(vec2(STYLE_SAMPLE_W, 32.0)));
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2((ir.width() / (sz.x * fit)).min(1.0), (ir.height() / (sz.y * fit)).min(1.0)));
             ui.painter().with_clip_rect(r).image(h.id(), ir, uv, preview_tint(&t, dark_page));
         }
         let mut job = egui::text::LayoutJob::single_section(name.clone(), egui::TextFormat::simple(regular(10.5), t.text));
@@ -812,6 +834,16 @@ pub fn table_style_tile(ui: &mut Ui, app: &mut WordApp, style: &str) -> Response
 
 #[cfg(test)]
 mod tests;
+#[test]
+fn a_style_tile_sample_is_measured_by_its_ink() {
+    let mut img = egui::ColorImage::filled([220, 30], egui::Color32::WHITE);
+    assert_eq!(ink_width(&img), 220.0, "a blank sample counts as its whole width");
+    for y in 5..20 {
+        img.pixels[y * 220 + 90] = egui::Color32::BLACK;
+    }
+    assert_eq!(ink_width(&img), 92.0, "the last inked column, plus a little anti-aliasing");
+}
+
 #[test]
 fn font_preview_rows_are_centred_on_the_drawn_text() {
     let ink = egui::Color32::BLACK;
