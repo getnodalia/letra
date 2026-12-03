@@ -57,6 +57,7 @@ pub enum Pane {
     Styles,
     StyleInspector,
     Accessibility,
+    Academic,
     AltText,
     FormatShape,
     RestrictEditing,
@@ -73,6 +74,7 @@ impl Pane {
             Self::Styles => "Styles",
             Self::StyleInspector => "Style Inspector",
             Self::Accessibility => "Accessibility",
+            Self::Academic => "Academic",
             Self::AltText => "Alt Text",
             Self::FormatShape => "Format Shape",
             Self::RestrictEditing => "Restrict Editing",
@@ -89,6 +91,7 @@ impl Pane {
             Self::Styles => (Edge::End, 250.0),
             Self::StyleInspector => (Edge::End, 240.0),
             Self::Accessibility => (Edge::End, 280.0),
+            Self::Academic => (Edge::End, 300.0),
             Self::AltText => (Edge::End, 260.0),
             Self::FormatShape => (Edge::End, 280.0),
             Self::RestrictEditing => (Edge::End, 270.0),
@@ -107,6 +110,7 @@ impl Pane {
             Self::Styles => "styles",
             Self::StyleInspector => "styleInspector",
             Self::Accessibility => "accessibility",
+            Self::Academic => "academic",
             Self::AltText => "altText",
             Self::FormatShape => "formatShape",
             Self::RestrictEditing => "restrictEditing",
@@ -115,13 +119,14 @@ impl Pane {
         }
     }
 
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::SmartArtText,
         Self::Navigation,
         Self::Clipboard,
         Self::Styles,
         Self::StyleInspector,
         Self::Accessibility,
+        Self::Academic,
         Self::AltText,
         Self::FormatShape,
         Self::RestrictEditing,
@@ -142,6 +147,7 @@ impl Pane {
             Self::Styles => Some("view.stylesPane"),
             Self::StyleInspector => Some("styles.inspector"),
             Self::Accessibility => Some("view.accessibilityPane"),
+            Self::Academic => Some("view.academicPane"),
             Self::AltText => Some("view.altTextPane"),
             Self::FormatShape => Some("view.formatShapePane"),
             Self::Comments => Some("view.commentsPane"),
@@ -164,6 +170,7 @@ impl PaneContent<Pane> for Content<'_> {
             Pane::Styles => styles(app, ui),
             Pane::StyleInspector => inspector(app, ui),
             Pane::Accessibility => crate::a11y_pane::accessibility(app, ui),
+            Pane::Academic => crate::academic_pane::academic(app, ui),
             Pane::AltText => crate::a11y_pane::alt_text(app, ui),
             Pane::FormatShape => {
                 egui::ScrollArea::vertical().show(ui, |ui| crate::format_shape::pane(app, ui));

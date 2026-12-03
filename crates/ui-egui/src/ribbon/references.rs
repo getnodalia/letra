@@ -169,6 +169,19 @@ pub(super) fn references(app: &mut WordApp, ui: &mut Ui) {
             },
         );
     });
+    group(ui, "Academic", None, app, |ui, app| {
+        big(ui, app, "academic", "Format &\nCheck", "view.academicPane", json!({}), false);
+        stack(ui, |ui| {
+            small(
+                ui,
+                app,
+                "polish",
+                Some("Polish Typography"),
+                "Polish Typography",
+                crate::widgets::ButtonAction::new("academic.polish", json!({}), false),
+            );
+        });
+    });
     group(ui, "Index", None, app, |ui, app| {
         big(ui, app, "markEntry", "Mark\nEntry", "references.markEntry", json!({}), false);
         stack(ui, |ui| {

@@ -1,5 +1,6 @@
 //! Command implementations, one module per area. Each module exposes `specs()`.
 
+pub mod academic;
 pub mod accessibility;
 pub mod canvas;
 pub mod caret;
@@ -90,6 +91,7 @@ pub fn registry() -> Registry {
     v.extend(packs::specs());
     v.extend(design::specs());
     v.extend(references::specs());
+    v.extend(academic::specs());
     v.extend(fields::specs());
     v.extend(mailings::specs());
     v.extend(citations::specs());

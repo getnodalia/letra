@@ -48,6 +48,7 @@ impl Pen<'_> {
 pub fn ndl_name(name: &str) -> Option<&'static str> {
     Some(match name {
         "accept" => "change-accept",
+        "academic" => "library",
         "accessibility" => "accessibility",
         "addins" => "package",
         "addNote" => "comment-add",
@@ -254,6 +255,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "painter" => "format-painter",
         "paraSpacing" => "line-spacing",
         "pastCitation" => "quote",
+        "polish" => "magic-wand",
         "paste" => "paste",
         "pen" => "pen",
         "pencil" => "pen",

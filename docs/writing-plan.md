@@ -109,6 +109,29 @@ Priority order; each ships as its own pull request with tests, screenshots and r
 - PDF export with outline, tagged structure, embedded fonts and correct page labels for front
   matter.
 
+### P5. Academic mode: LaTeX's result without LaTeX (done, 0.8.0)
+
+Three commands, one pane (References › Academic) and a button to polish, for a document that
+already exists, whoever made it:
+
+- `academic.format` sets the whole document in a style guide's look in one step: **Classic thesis**
+  (Times 12 at 1.5, justified, 3 cm at the binding), **APA 7** (double spaced, indented
+  paragraphs, APA citations), **IEEE paper** (Times 10, narrow margins, IEEE citations) or
+  **Modern report** (Cambria and Calibri). It writes the page margins and the styles (body,
+  headings, title, caption, notes), so every paragraph follows and a later edit of a style still
+  works; headings can be numbered 1, 1.1, 1.1.1 in the same step.
+- `academic.polish` fixes what LaTeX does silently: the language's quotation marks, ellipses,
+  double and trailing spaces, spaces before punctuation, dashes, page ranges and no-break spaces
+  before units and after labels. One undo step, idempotent, and code, hidden text and tracked
+  deletions are left alone.
+- `academic.check` finds what a supervisor, a reviewer or a LaTeX compile would catch: citations
+  without a source, broken cross-references, headings that skip a level or say nothing, figures
+  and tables the text never mentions, sources never cited, a bibliography never inserted, template
+  text left in place, paragraphs that run on, and the document properties. Each finding is a jump
+  and, where there is one, a fix.
+
+Not done: citation ranges (`[1–3]`), an abbreviations list and a list of equations button.
+
 ## How each increment is checked
 
 - Unit tests next to the code, a failing test before each fix, command-level tests that go

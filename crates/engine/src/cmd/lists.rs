@@ -384,6 +384,38 @@ fn preset_levels(preset: &str) -> Option<Vec<Level>> {
     Some(levels)
 }
 
+/// Number the headings (1, 1.1, 1.1.1) or stop numbering them: the numbering is a list linked to
+/// the nine heading styles, so every heading, now and later, follows. Headings that are numbered
+/// already stay as they are.
+pub(crate) fn number_headings(s: &mut Session, on: bool) -> Result<(), CmdError> {
+    let mut linked = Vec::new();
+    if on {
+        if s.doc.styles.get("Heading1").and_then(|st| st.para.numbering).is_some_and(|n| n.num != 0) {
+            return Ok(());
+        }
+        let levels = preset_levels("headings").ok_or_else(|| CmdError::Failed("the headings list is missing".into()))?;
+        let num = Arc::make_mut(&mut s.doc.numbering).try_add_levels(None, levels)?;
+        for n in 1..=LEVELS as u8 {
+            let id = super::para::ensure_heading_style(s, n);
+            if let Some(st) = Arc::make_mut(&mut s.doc.styles).get_mut(&id) {
+                st.para.numbering = Some(NumRef { num, level: n - 1 });
+                linked.push(id);
+            }
+        }
+    } else {
+        for n in 1..=LEVELS as u8 {
+            let id = format!("Heading{n}");
+            if let Some(st) = Arc::make_mut(&mut s.doc.styles).get_mut(&id)
+                && st.para.numbering.is_some()
+            {
+                st.para.numbering = None;
+                linked.push(id);
+            }
+        }
+    }
+    touch_styles(s, &linked)
+}
+
 /// A Multilevel List gallery preset: a new list linked to Heading 1–9. The heading styles carry
 /// the number, so every heading (and every heading added later) is numbered. Paragraphs in a
 /// Heading style keep their level; any other paragraph under the caret or selection (Normal,
