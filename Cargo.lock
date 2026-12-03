@@ -3009,6 +3009,7 @@ dependencies = [
  "letra-fonts",
  "letra-ui-egui",
  "log",
+ "nodalia-global-menu",
  "nodalia-open",
  "nodalia-print",
  "nodalia-proof",
@@ -3613,7 +3614,7 @@ dependencies = [
 [[package]]
 name = "nodalia-assistant"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=000d6e51da5cb80b9daeb202532a5fc5e04beb39#000d6e51da5cb80b9daeb202532a5fc5e04beb39"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=4f8e91f6567051b6d766edabbdf908a48f94ab70#4f8e91f6567051b6d766edabbdf908a48f94ab70"
 dependencies = [
  "egui",
  "keyring",
@@ -3746,6 +3747,15 @@ dependencies = [
 name = "nodalia-fonts-build"
 version = "0.1.0"
 source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
+
+[[package]]
+name = "nodalia-global-menu"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=fa9f561bd22930a4f75dad023234125e4f8192ae#fa9f561bd22930a4f75dad023234125e4f8192ae"
+dependencies = [
+ "serde",
+ "zbus",
+]
 
 [[package]]
 name = "nodalia-html"
@@ -4016,7 +4026,7 @@ dependencies = [
 [[package]]
 name = "nodalia-secrets"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=000d6e51da5cb80b9daeb202532a5fc5e04beb39#000d6e51da5cb80b9daeb202532a5fc5e04beb39"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=4f8e91f6567051b6d766edabbdf908a48f94ab70#4f8e91f6567051b6d766edabbdf908a48f94ab70"
 dependencies = [
  "security-framework",
 ]
@@ -4034,7 +4044,7 @@ source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de88
 [[package]]
 name = "nodalia-theme"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=000d6e51da5cb80b9daeb202532a5fc5e04beb39#000d6e51da5cb80b9daeb202532a5fc5e04beb39"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=4f8e91f6567051b6d766edabbdf908a48f94ab70#4f8e91f6567051b6d766edabbdf908a48f94ab70"
 dependencies = [
  "egui",
 ]
