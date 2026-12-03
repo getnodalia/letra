@@ -3009,6 +3009,7 @@ dependencies = [
  "letra-fonts",
  "letra-ui-egui",
  "log",
+ "nodalia-global-menu",
  "nodalia-open",
  "nodalia-print",
  "nodalia-proof",
@@ -3746,6 +3747,15 @@ dependencies = [
 name = "nodalia-fonts-build"
 version = "0.1.0"
 source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
+
+[[package]]
+name = "nodalia-global-menu"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=fa9f561bd22930a4f75dad023234125e4f8192ae#fa9f561bd22930a4f75dad023234125e4f8192ae"
+dependencies = [
+ "serde",
+ "zbus",
+]
 
 [[package]]
 name = "nodalia-html"
