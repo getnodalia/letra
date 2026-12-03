@@ -1,7 +1,7 @@
 //! Host modes: a page that runs Letra (as an `<iframe>`, or in its own document) opens
 //! documents in it and stores what it saves instead of the browser downloading. The messages and
 //! the two transports are `nodalia-web-host`'s (getnodalia/foundation (vendor/nodalia-libs)), the same contract as the
-//! other Craft apps' bridges, with the `letra:` prefix. This module is Letra's part of it.
+//! other Nodalia apps' bridges, with the `letra:` prefix. This module is Letra's part of it.
 //!
 //! - `?host=parent` (an `<iframe>`, such as a Nextcloud app) talks to the same-origin parent over
 //!   `postMessage`; `data-host="page"` on the canvas (the page's own document, no iframe) uses
