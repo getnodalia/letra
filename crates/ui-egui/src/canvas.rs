@@ -1652,7 +1652,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area));
     // The bars are drawn with `ui_area`'s style; what the pages draw gets the inherited one back.
     let inherited = std::sync::Arc::clone(ui_area.style());
-    if ui.spacing().scroll == egui::style::ScrollStyle::floating() {
+    // Compared without the kinetic part: the theme turns the rubber band off for every style.
+    let floating = egui::style::ScrollStyle::floating();
+    if (egui::style::ScrollStyle { kinetic: floating.kinetic, ..ui.spacing().scroll }) == floating {
         ui_area.spacing_mut().scroll = canvas_scroll_style();
     }
     canvas_scroll_thumb(ui_area.visuals_mut(), &t);
