@@ -351,7 +351,7 @@ pub(super) fn home(app: &mut WordApp, ui: &mut Ui) {
     // Advanced paragraph tools (#5043): conversions and cleanup over the selection, or the
     // whole document with Ctrl+A first (the commands take `scope: "all"` for that as well).
     group(ui, "Paragraph Tools", None, app, |ui, app| {
-        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("pilcrow", Some("Paragraph\nTools"), "Paragraph Tools", true, ""), |ui, app| {
+        menu_button(ui, app, crate::widgets::MenuButtonOptions::new("pilcrow", None, "Paragraph Tools", true, ""), |ui, app| {
             mi(ui, app, "Split Lines into Paragraphs", "para.convertBreaks", json!({}));
             mi(ui, app, "Add Blank Paragraphs Between", "para.blankBetween", json!({}));
             mi(ui, app, "Separate Paragraphs", "para.separateParagraphs", json!({}));

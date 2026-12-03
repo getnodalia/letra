@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <?ifndef HasCraftFontLicences ?>
-  <?define HasCraftFontLicences=0 ?>
+  <?ifndef HasNodaliaFontLicences ?>
+  <?define HasNodaliaFontLicences=0 ?>
   <?endif?>
   <Package Name="Letra" Manufacturer="Nodalia" Version="$(var.Version)" UpgradeCode="5C0F5D2E-3B8A-4E61-9F2D-7A41C6B9E0D3" Scope="perUserOrMachine" Compressed="yes" Language="1033">
     <SummaryInformation Description="Letra word processor" Manufacturer="Nodalia" />
@@ -33,7 +33,7 @@
     </UI>
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="CraftSuiteFolder" Name="Nodalia">
+      <Directory Id="NodaliaSuiteFolder" Name="Nodalia">
         <Directory Id="INSTALLFOLDER" Name="Letra" />
       </Directory>
     </StandardDirectory>
@@ -41,8 +41,8 @@
 
     <Feature Id="Main" Title="Letra" Level="1">
       <ComponentGroupRef Id="AppNotices" />
-      <?if $(var.HasCraftFontLicences) = 1 ?>
-      <ComponentGroupRef Id="CraftFontLicences" />
+      <?if $(var.HasNodaliaFontLicences) = 1 ?>
+      <ComponentGroupRef Id="NodaliaFontLicences" />
       <?endif?>
       <ComponentGroupRef Id="LetraFiles" />
     </Feature>
@@ -52,8 +52,8 @@
     <ComponentGroup Id="AppNotices" Directory="INSTALLFOLDER">
       <Files Include="$(var.AppNoticesDir)\**" />
     </ComponentGroup>
-    <?if $(var.HasCraftFontLicences) = 1 ?>
-    <ComponentGroup Id="CraftFontLicences" Directory="INSTALLFOLDER">
+    <?if $(var.HasNodaliaFontLicences) = 1 ?>
+    <ComponentGroup Id="NodaliaFontLicences" Directory="INSTALLFOLDER">
       <Files Include="$(var.DocsDir)\**" />
     </ComponentGroup>
     <?endif?>

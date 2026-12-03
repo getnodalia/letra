@@ -104,11 +104,11 @@ Copy-Item -LiteralPath (Join-Path $Root 'NOTICE'), (Join-Path $Root 'ATTRIBUTION
 # The portable ZIP already carries these notices; stage the complete files before MSI creation too.
 $Docs = Join-Path $Stage 'font-licences'
 New-Item -ItemType Directory -Force -Path $Docs | Out-Null
-$HasCraftFontLicences = 0
+$HasNodaliaFontLicences = 0
 if ($env:NODALIA_FONTS_DIR) {
   foreach ($ofl in Get-ChildItem -Path (Join-Path $env:NODALIA_FONTS_DIR 'fonts\*\OFL.txt') -File -ErrorAction SilentlyContinue) {
     Copy-Item -LiteralPath $ofl.FullName -Destination (Join-Path $Docs "OFL-$($ofl.Directory.Name).txt")
-    $HasCraftFontLicences = 1
+    $HasNodaliaFontLicences = 1
   }
 }
 # ---- end font notices for the MSI --------------------------------------------------------------
@@ -153,7 +153,7 @@ Invoke-Native "wix build" {
     -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
     -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\letra.ico')" `
     -d "LicenseRtf=$LicenseRtf" `
-    -d "AppNoticesDir=$AppNotices" -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "Scope=perUserOrMachine" `
+    -d "AppNoticesDir=$AppNotices" -d "DocsDir=$Docs" -d "HasNodaliaFontLicences=$HasNodaliaFontLicences" -d "Scope=perUserOrMachine" `
     -o $Msi
 }
 # Check the compiled scope, path and registration contract before signing.
