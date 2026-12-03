@@ -271,6 +271,7 @@ fn pane_bodies_fit_the_narrowest_pane() {
         Pane::Styles,
         Pane::StyleInspector,
         Pane::Accessibility,
+        Pane::Academic,
         Pane::AltText,
         Pane::FormatShape,
         Pane::RestrictEditing,

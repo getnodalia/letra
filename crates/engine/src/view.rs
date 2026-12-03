@@ -39,6 +39,10 @@ pub struct ViewState {
     /// The Accessibility pane (Review › Check Accessibility): the checker's findings.
     #[serde(default)]
     pub accessibility_pane: bool,
+    /// The Academic pane (References › Academic › Review): the document's format, typography and
+    /// the checker's findings.
+    #[serde(default)]
+    pub academic_pane: bool,
     /// The Alt Text pane (Picture/Shape Format › Alt Text): the selected object's or table's alt text.
     #[serde(default)]
     pub alt_text_pane: bool,
@@ -192,6 +196,7 @@ impl Default for ViewState {
             clipboard_pane: false,
             smart_art_pane: false,
             accessibility_pane: false,
+            academic_pane: false,
             alt_text_pane: false,
             format_shape_pane: false,
             multi_page: false,

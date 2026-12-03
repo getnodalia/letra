@@ -55,7 +55,7 @@ pub(super) fn cross_ref(s: &mut Session, v: &Value) -> CmdResult {
 /// `: A rock`). When the caption starts with its chapter number, the text between that field and
 /// the `SEQ` number, unless it is only a separator. Failing both, the `SEQ` identifier names it.
 /// A caption without a `SEQ` field (typed by hand) has what comes before its first digit.
-pub(super) fn caption_label(p: &Paragraph, text: &str) -> Option<String> {
+pub(crate) fn caption_label(p: &Paragraph, text: &str) -> Option<String> {
     let fields: Vec<(usize, &str)> = p
         .object_offsets()
         .into_iter()
@@ -84,7 +84,7 @@ pub(super) fn caption_label(p: &Paragraph, text: &str) -> Option<String> {
 
 /// Whether `p` is a caption: its style is Caption or one based on it, as a caption restyled with a
 /// style of its own (a `Table Caption` based on Caption) still is (#4411).
-pub(super) fn is_caption(doc: &Document, p: &Paragraph) -> bool {
+pub(crate) fn is_caption(doc: &Document, p: &Paragraph) -> bool {
     p.props.style.as_deref().is_some_and(|id| id == "Caption" || doc.styles.chain(id).iter().any(|s| s.id == "Caption"))
 }
 

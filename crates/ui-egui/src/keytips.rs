@@ -324,6 +324,8 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Update Index", "references.updateIndex"),
             c("Mark Citation", "references.markCitation"),
             c("Insert Table of Authorities", "references.tableOfAuthorities"),
+            c("Academic", "view.academicPane"),
+            c("Polish Typography", "academic.polish"),
         ],
         "Mailings" => vec![
             c("Envelopes", "mailings.envelopes"),

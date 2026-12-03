@@ -46,6 +46,9 @@ Windows, and works with `.docx` documents.
 - **Long documents, ready to write:** File > New starts a thesis, a scientific paper (one or two
   columns), a book with mirrored margins and an index, or a school textbook with goal, example and
   summary boxes. Theorems and chapter-numbered equations can be cross-referenced.
+- **Academic mode:** References > Academic sets the whole document in APA 7, IEEE, a classic thesis or
+  a modern report in one step, polishes quotation marks, dashes and spaces, and checks for broken
+  citations and cross-references, skipped headings and template text left in place.
 - **Review:** spelling and grammar in several languages, comments, track changes and document
   comparison.
 - **Files:** `.docx` first, plus ODT, RTF, HTML, Markdown and plain text; exports to PDF.

@@ -20,6 +20,7 @@ macro_rules! tl {
 
 pub mod a11y;
 pub mod a11y_pane;
+pub mod academic_pane;
 /// The AI chat panel, shared by the Office apps (native only: it needs the network and the keychain).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod assistant;
