@@ -12,8 +12,6 @@
 mod animations;
 #[cfg(target_os = "linux")]
 mod appimage_env;
-#[cfg(target_os = "macos")]
-mod apple_events;
 mod clipboard;
 mod control_server;
 mod default_apps;
@@ -25,6 +23,7 @@ mod linux_gpu;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod linux_menu;
 mod logging;
+mod open_requests;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod portal_save;
 mod prefs_merge;
@@ -51,7 +50,7 @@ struct App(
     // The host's answer for this frame. `InputState` still describes the last painted frame on
     // a hidden logic tick.
     RawWindowState,
-    #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
+    nodalia_open::Inbox,
 );
 
 impl eframe::App for App {
@@ -65,8 +64,7 @@ impl eframe::App for App {
     /// fits or rescues the window and maximizes it after opening, then gates a close or quit request
     /// on unsaved changes and active printing.
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        #[cfg(target_os = "macos")]
-        apple_events::poll(&self.5, &mut self.0, ctx);
+        open_requests::poll(&self.5, &mut self.0, ctx);
         self.0.logic(ctx);
         self.3.show(frame);
         let mut window = self.4;
@@ -709,11 +707,18 @@ fn main() -> eframe::Result {
         setup.native_adapter_selector = Some(std::sync::Arc::new(linux_gpu::pick_adapter));
     }
     // Registered before the event loop starts, so it catches the Finder event that launched us as
-    // well as later ones. Lives until the event loop returns; the app creator only borrows it.
-    #[cfg(target_os = "macos")]
-    let apple_events = apple_events::AppleEvents::install();
-    #[cfg(target_os = "macos")]
-    let apple_events = &apple_events;
+    // well as later ones, and on Linux and Windows hands a launch that only names files to the
+    // Letra already running. Lives until the event loop returns; the app creator only borrows it.
+    // An automation run (`--control`) keeps a window of its own.
+    let opener = match nodalia_open::Config::new("dev.danielmiguelt.Letra")
+        .hand_over(control_port.is_none())
+        .handle_quit(true)
+        .start(std::env::args_os().skip(1))
+    {
+        nodalia_open::Launch::Forwarded => return Ok(()),
+        nodalia_open::Launch::Run(opener) => opener,
+    };
+    let opener = &opener;
     eframe::run_native(
         "Letra",
         options,
@@ -775,7 +780,7 @@ fn main() -> eframe::Result {
             }
             // Nothing to open (no files, no sample, no control channel driving the editor): start
             // on File › Home, as Word does (#766), unless the Start screen option is off. Files
-            // macOS hands over later open on top of it and close it (`apple_events`).
+            // macOS hands over later open on top of it and close it (`open_requests`).
             if files.is_empty() && other_files.is_empty() && !sample && control_port.is_none() {
                 app.start_screen();
             }
@@ -795,8 +800,11 @@ fn main() -> eframe::Result {
                 key_file,
                 dialogs,
                 RawWindowState::default(),
-                #[cfg(target_os = "macos")]
-                apple_events.connect(&cc.egui_ctx),
+                {
+                    let ctx = cc.egui_ctx.clone();
+                    opener.set_wake(move || ctx.request_repaint());
+                    opener.inbox()
+                },
             )))
         }),
     )
