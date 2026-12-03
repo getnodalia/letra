@@ -1025,8 +1025,6 @@ pub fn apply(ctx: &egui::Context, appearance: Appearance) {
         s.text_styles.insert(egui::TextStyle::Small, regular(10.5));
         s.text_styles.insert(egui::TextStyle::Heading, semibold(17.0));
         s.interaction.tooltip_delay = 0.45;
-        // Lists and side bars stop at their ends: no stretching past the top or bottom on a trackpad.
-        s.spacing.scroll.kinetic.rubber_band = false;
     });
     ctx.options_mut(|o| {
         o.fallback_theme = egui::Theme::Light;
