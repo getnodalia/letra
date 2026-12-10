@@ -64,6 +64,26 @@ impl WordApp {
         self.has_document() && self.assistant_mut().is_some_and(|a| a.settings.enabled)
     }
 
+    /// Makes the chat's open state that of the document in front: it is open here only if it was
+    /// opened for this document. Called before the button and the panel read it.
+    pub(crate) fn assistant_show_for_document(&mut self) {
+        let open = self.assistant_open_docs.contains(&self.shown_document);
+        if let Some(a) = self.assistant.as_mut() {
+            a.open = open;
+        }
+    }
+
+    /// Remembers whether the chat is open for the document in front, after the button, the panel
+    /// or a command may have changed it.
+    pub(crate) fn assistant_remember_open(&mut self) {
+        let Some(open) = self.assistant.as_ref().map(|a| a.open) else { return };
+        if open {
+            self.assistant_open_docs.insert(self.shown_document);
+        } else {
+            self.assistant_open_docs.remove(&self.shown_document);
+        }
+    }
+
     /// Runs `f` with the assistant and a host over this window. The assistant lives in the app
     /// and the host borrows the app, so it is taken out for the duration.
     pub(crate) fn with_assistant<R>(&mut self, f: impl FnOnce(&mut Assistant, &mut LetraHost<'_>) -> R) -> Option<R> {
@@ -88,18 +108,22 @@ impl WordApp {
     }
 }
 
-/// The title bar's button: the chosen provider's mark, which opens and closes the chat.
-pub fn button(app: &mut WordApp, ui: &mut Ui) {
+/// The title bar's button, `size` points square so it stands no taller than the bar's other
+/// controls: the chosen provider's mark, which opens and closes the chat.
+pub fn button(app: &mut WordApp, ui: &mut Ui, size: f32) {
+    app.assistant_show_for_document();
     let look = look(crate::theme::Tokens::get(ui.ctx()).dark);
     let Some(a) = app.assistant_mut() else { return };
     a.lang = lang();
     let label = a.lang.t("Assistant");
-    let r = nodalia_assistant::ui::button(ui, &look, a);
+    let r = nodalia_assistant::ui::button_sized(ui, &look, a, size);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    app.assistant_remember_open();
 }
 
 /// The chat panel, on the right edge, drawn before the task panes so it keeps the edge.
 pub fn panel(app: &mut WordApp, ui: &mut Ui) {
+    app.assistant_show_for_document();
     if !app.assistant.as_ref().is_some_and(|a| a.open) {
         return;
     }
@@ -121,6 +145,7 @@ pub fn panel(app: &mut WordApp, ui: &mut Ui) {
                 open_preferences = outcome.open_preferences;
             }
         });
+    app.assistant_remember_open();
     if open_preferences {
         let _ = app.run("file.options", json!({"pane": "agents"}));
     }

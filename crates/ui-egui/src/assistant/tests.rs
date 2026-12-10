@@ -217,3 +217,57 @@ fn the_button_and_the_panel_draw_in_a_frame() {
     a_open(&mut a, false);
     frame(&mut a);
 }
+
+/// Enter in the chat box sends the message; Shift+Enter breaks the line instead.
+#[test]
+fn enter_sends_and_shift_enter_breaks_the_line() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app(),
+    );
+    h.run_steps(6);
+    h.state_mut().run("ui.assistant", json!({"open": true})).unwrap();
+    h.run_steps(4);
+    h.get_by_role(egui::accesskit::Role::MultilineTextInput).click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("hola".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().assistant.as_ref().map(|a| a.draft.clone()).as_deref(), Some("hola"));
+    let key = |h: &mut egui_kittest::Harness<WordApp>, shift: bool| {
+        let modifiers = if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+        h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: Some(egui::Key::Enter), pressed: true, repeat: false, modifiers });
+        h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: Some(egui::Key::Enter), pressed: false, repeat: false, modifiers });
+        h.run_steps(3);
+    };
+    key(&mut h, true);
+    let draft = h.state().assistant.as_ref().map(|a| a.draft.clone()).unwrap_or_default();
+    assert_eq!(draft, "hola\n", "Shift+Enter breaks the line and sends nothing");
+    key(&mut h, false);
+    let a = h.state().assistant.as_ref().unwrap();
+    assert!(a.draft.is_empty(), "Enter sends: the draft is left {:?}", a.draft);
+}
+
+/// The chat is open for the document it was opened in; another document starts with it closed
+/// and the first one still has it open when it comes back.
+#[test]
+fn the_chat_is_open_per_document() {
+    let mut a = app();
+    let ctx = egui::Context::default();
+    a.ctx = Some(ctx);
+    let first = a.session.document_id();
+    a.run("ui.assistant", json!({"open": true})).unwrap();
+    assert!(a.assistant_open_docs.contains(&first));
+    a.run("file.new", json!({})).unwrap();
+    a.sync_document();
+    assert_ne!(a.shown_document, first, "another document is in front");
+    a.assistant_show_for_document();
+    assert!(!a.assistant.as_ref().unwrap().open, "the new document starts with the chat closed");
+    a.run("ui.assistant", json!({"open": true})).unwrap();
+    a.run("ui.assistant", json!({"open": false})).unwrap();
+    assert!(a.assistant_open_docs.contains(&first), "closing it here leaves the first document's chat open");
+}

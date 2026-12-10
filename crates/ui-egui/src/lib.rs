@@ -853,6 +853,11 @@ pub struct WordApp {
     /// The AI assistant, made the first time a window needs it ([`assistant`]).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) assistant: Option<nodalia_assistant::Assistant>,
+    /// The documents whose window has the assistant's chat open: the chat is one for the app, but
+    /// whether it is showing belongs to the document in front, so another window or tab starts
+    /// with it closed ([`WordApp::assistant_show_for_document`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) assistant_open_docs: std::collections::HashSet<u64>,
     /// File › Info: the property field being typed in and the document revision after its last
     /// keystroke, so one visit's keystrokes make a single undo step (and anything else in
     /// between, such as an Undo, starts a new one).
