@@ -432,7 +432,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                         #[cfg(not(target_arch = "wasm32"))]
                         if app.assistant_offered() {
                             ui.add_space(6.0);
-                            crate::assistant::button(app, ui);
+                            crate::assistant::button(app, ui, control_h + 6.0);
                         }
                         right_start = if rtl { ui.min_rect().max.x } else { ui.min_rect().min.x };
                     });

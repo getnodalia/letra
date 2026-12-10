@@ -156,6 +156,8 @@ impl WordApp {
             ctx: None,
             #[cfg(not(target_arch = "wasm32"))]
             assistant: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            assistant_open_docs: Default::default(),
             ime_origin: false,
             read_aloud_error: None,
             autosave_path: None,

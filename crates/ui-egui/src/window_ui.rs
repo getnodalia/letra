@@ -275,6 +275,8 @@ impl WordApp {
             // One chat for the app, whichever window is shown: it works on the document in front.
             #[cfg(not(target_arch = "wasm32"))]
                 assistant: _,
+            #[cfg(not(target_arch = "wasm32"))]
+                assistant_open_docs: _,
         } = self;
         let UiState {
             // App-wide: preferences, recent lists, and the settings the session owns while

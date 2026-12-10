@@ -570,9 +570,15 @@ impl WordApp {
             #[cfg(not(target_arch = "wasm32"))]
             "ui.assistant" => {
                 let want = p.get("open").and_then(Value::as_bool);
+                if self.assistant_mut().is_none() {
+                    return Some(Err("the window is not ready yet".into()));
+                }
+                self.assistant_show_for_document();
                 let Some(a) = self.assistant_mut() else { return Some(Err("the window is not ready yet".into())) };
                 a.open = want.unwrap_or(!a.open);
-                json!({"open": a.open})
+                let open = a.open;
+                self.assistant_remember_open();
+                json!({"open": open})
             }
             "ui.backstage" => {
                 self.ui.backstage = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.backstage);
