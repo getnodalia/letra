@@ -2994,7 +2994,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "letra"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "arboard",
  "chrono",
@@ -3034,7 +3034,7 @@ dependencies = [
 
 [[package]]
 name = "letra-cli"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "image",
  "letra-doc",
@@ -3051,11 +3051,11 @@ dependencies = [
 
 [[package]]
 name = "letra-control-key"
-version = "0.8.2"
+version = "0.8.3"
 
 [[package]]
 name = "letra-doc"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "base64 0.23.1",
  "letra-geom",
@@ -3071,7 +3071,7 @@ dependencies = [
 
 [[package]]
 name = "letra-docbin"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "cfb",
  "letra-doc",
@@ -3083,7 +3083,7 @@ dependencies = [
 
 [[package]]
 name = "letra-docx"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "base64 0.23.1",
  "cfb",
@@ -3102,7 +3102,7 @@ dependencies = [
 
 [[package]]
 name = "letra-engine"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "cfb",
  "chrono",
@@ -3138,7 +3138,7 @@ dependencies = [
 
 [[package]]
 name = "letra-fonts"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "brotli-decompressor 6.3.1",
  "harfrust 0.13.3",
@@ -3153,7 +3153,7 @@ dependencies = [
 
 [[package]]
 name = "letra-formats"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "chardetng",
  "chrono",
@@ -3183,7 +3183,7 @@ dependencies = [
 
 [[package]]
 name = "letra-geom"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "image",
  "nodalia-image-codecs",
@@ -3193,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "letra-layout"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "image",
  "js-sys",
@@ -3213,7 +3213,7 @@ dependencies = [
 
 [[package]]
 name = "letra-mcp"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "letra-control-key",
  "letra-doc",
@@ -3226,7 +3226,7 @@ dependencies = [
 
 [[package]]
 name = "letra-pdf"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "chrono",
  "hayro-cmap",
@@ -3247,7 +3247,7 @@ dependencies = [
 
 [[package]]
 name = "letra-render"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "image",
  "letra-doc",
@@ -3261,7 +3261,7 @@ dependencies = [
 
 [[package]]
 name = "letra-ui-egui"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "accesskit_consumer",
  "cfb",
@@ -3295,7 +3295,7 @@ dependencies = [
 
 [[package]]
 name = "letra-web"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "eframe",
  "egui",
@@ -3316,7 +3316,7 @@ dependencies = [
 
 [[package]]
 name = "letra-zotero"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "letra-doc",
  "letra-docx",
@@ -3614,7 +3614,7 @@ dependencies = [
 [[package]]
 name = "nodalia-assistant"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=1a102ca70e5c183e17e55a2047333bd2b850923a#1a102ca70e5c183e17e55a2047333bd2b850923a"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=33f32b1c32da139d1d84fc986f732eda0258369a#33f32b1c32da139d1d84fc986f732eda0258369a"
 dependencies = [
  "egui",
  "keyring",
@@ -4026,7 +4026,7 @@ dependencies = [
 [[package]]
 name = "nodalia-secrets"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=1a102ca70e5c183e17e55a2047333bd2b850923a#1a102ca70e5c183e17e55a2047333bd2b850923a"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=33f32b1c32da139d1d84fc986f732eda0258369a#33f32b1c32da139d1d84fc986f732eda0258369a"
 dependencies = [
  "security-framework",
 ]
@@ -4044,7 +4044,7 @@ source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de88
 [[package]]
 name = "nodalia-theme"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=1a102ca70e5c183e17e55a2047333bd2b850923a#1a102ca70e5c183e17e55a2047333bd2b850923a"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=33f32b1c32da139d1d84fc986f732eda0258369a#33f32b1c32da139d1d84fc986f732eda0258369a"
 dependencies = [
  "egui",
 ]
@@ -7917,7 +7917,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "serde_json",
 ]
