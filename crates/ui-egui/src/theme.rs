@@ -284,6 +284,8 @@ pub struct Tokens {
     pub text_dim: Color32,
     pub text_disabled: Color32,
     pub icon: Color32,
+    /// A button's fill at rest: a shade off the background it sits on, never an outline.
+    pub control: Color32,
     pub hover: Color32,
     pub pressed: Color32,
     pub checked: Color32,
@@ -371,6 +373,7 @@ impl Tokens {
             text_dim: ndl(p.text_secondary),
             text_disabled: ndl(p.text_disabled),
             icon: ndl(p.text_primary),
+            control: ndl(p.control_bg),
             hover: ndl(p.control_bg_hover),
             pressed: ndl(p.control_bg_pressed),
             checked: ndl(p.accent_subtle),
@@ -422,6 +425,7 @@ impl Tokens {
             text_dim: Color32::from_rgb(0x61, 0x61, 0x61),
             text_disabled: Color32::from_rgb(0xA8, 0xA8, 0xA8),
             icon: Color32::from_rgb(0x42, 0x42, 0x42),
+            control: Color32::from_rgb(0xEE, 0xEE, 0xEE),
             hover: Color32::from_rgb(0xE6, 0xE6, 0xE6),
             pressed: Color32::from_rgb(0xD6, 0xD6, 0xD6),
             checked: Color32::from_rgb(0xDD, 0xE3, 0xF8),
@@ -488,6 +492,7 @@ impl Tokens {
             text_dim: Color32::from_rgb(0xC8, 0xC8, 0xC8),
             text_disabled: Color32::from_rgb(0x6A, 0x6A, 0x6A),
             icon: Color32::from_rgb(0xDD, 0xDD, 0xDD),
+            control: Color32::from_rgb(0x38, 0x38, 0x38),
             hover: Color32::from_rgb(0x3D, 0x3D, 0x3D),
             pressed: Color32::from_rgb(0x4A, 0x4A, 0x4A),
             checked: Color32::from_rgb(0x2E, 0x3A, 0x66),
@@ -1059,7 +1064,7 @@ fn visuals(t: &Tokens) -> Visuals {
     }
     v.panel_fill = t.title_bar;
     v.window_fill = t.menu;
-    v.extreme_bg_color = t.input;
+    v.extreme_bg_color = t.control;
     v.faint_bg_color = t.panel;
     v.window_stroke = Stroke::new(1.0, t.border);
     v.window_corner_radius = CornerRadius::same(ISLAND_RADIUS as u8);
@@ -1069,14 +1074,15 @@ fn visuals(t: &Tokens) -> Visuals {
     v.hyperlink_color = t.accent_text;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, t.border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, t.text);
-    v.widgets.inactive.bg_fill = t.input;
-    v.widgets.inactive.weak_bg_fill = t.input;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, t.input_border);
+    // Buttons are a fill a shade off the background, with no outline.
+    v.widgets.inactive.bg_fill = t.control;
+    v.widgets.inactive.weak_bg_fill = t.control;
+    v.widgets.inactive.bg_stroke = Stroke::NONE;
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, t.text);
     v.widgets.inactive.corner_radius = CornerRadius::same(CONTROL_RADIUS as u8 / 2 + 2);
     v.widgets.hovered.bg_fill = t.hover;
     v.widgets.hovered.weak_bg_fill = t.hover;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, t.border_strong);
+    v.widgets.hovered.bg_stroke = Stroke::NONE;
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, t.text);
     v.widgets.hovered.corner_radius = CornerRadius::same(CONTROL_RADIUS as u8 / 2 + 2);
     v.widgets.active.bg_fill = t.pressed;
