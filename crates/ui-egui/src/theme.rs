@@ -561,7 +561,7 @@ const WINDOW_CLOSE_PRESSED: nodalia_theme::Rgba = nodalia_theme::Rgba::new(0xe0,
 
 /// Nodalia's palette with Letra's accent.
 pub fn palette(mode: nodalia_theme::Mode) -> nodalia_theme::Palette {
-    mode.palette_with(LETRA)
+    nodalia_theme::office_chrome::palette(mode, LETRA)
 }
 
 pub(crate) fn ndl(c: nodalia_theme::Rgba) -> Color32 {
@@ -1072,7 +1072,7 @@ fn visuals(t: &Tokens) -> Visuals {
     v.widgets.inactive.bg_fill = t.input;
     // A button has no outline: it is a shade darker than what it sits on, darker still on hover
     // and press. Fields are filled the same way.
-    let control = t.hover.lerp_to_gamma(t.panel, 0.5);
+    let control = ndl(palette(if t.dark { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light }).control_bg);
     v.widgets.inactive.weak_bg_fill = control;
     v.widgets.inactive.bg_stroke = Stroke::NONE;
     v.extreme_bg_color = control;

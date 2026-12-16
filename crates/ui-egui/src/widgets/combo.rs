@@ -77,21 +77,23 @@ pub(crate) fn current_pick(ctx: &egui::Context) -> Option<String> {
 }
 
 pub(crate) fn swatch(ui: &mut Ui, c: letra_doc::Rgb) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(15.0, 15.0), Sense::click());
-    ui.painter().rect_filled(r, 0.0, Color32::from_rgb(c.0, c.1, c.2));
+    let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
     let t = Tokens::get(ui.ctx());
-    ui.painter().rect_stroke(
-        r,
-        0.0,
-        Stroke::new(if resp.hovered() { 1.5 } else { 0.5 }, if resp.hovered() { t.accent } else { t.border_strong }),
-        egui::StrokeKind::Inside,
-    );
     if resp.hovered() {
         note_hover(ui.ctx(), c.hex());
     }
-    if current_pick(ui.ctx()).is_some_and(|cur| cur.eq_ignore_ascii_case(&c.hex())) {
-        ui.painter().rect_stroke(r.expand(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
-    }
+    // An edge keeps a dark colour apart from the dark menu and a light one from the light menu;
+    // the colour in effect wears the accent ring.
+    let selected = current_pick(ui.ctx()).is_some_and(|cur| cur.eq_ignore_ascii_case(&c.hex()));
+    let pal = crate::theme::palette(if t.dark { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light });
+    nodalia_theme::office_chrome::paint_swatch(
+        ui.painter(),
+        r.shrink(1.5),
+        Color32::from_rgb(c.0, c.1, c.2),
+        ui.visuals().window_fill,
+        &pal,
+        nodalia_theme::office_chrome::Swatch { hovered: resp.hovered(), selected },
+    );
     resp.on_hover_text(format!("#{}", c.hex())).clicked()
 }
 
