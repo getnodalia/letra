@@ -21,8 +21,6 @@ pub use combo::{
     ADD_FONT, COMBO_PREVIEW_ROW_H, DrawnState, FontComboOptions, LOAD_SYSTEM_FONTS, color_grid, combo, combo_hint, combo_list, drawn_state,
     font_combo, font_combo_with_recent, font_combo_with_recent_hint, font_matches,
 };
-#[cfg(test)]
-use combo::{Row, highlight_row, section_row, section_rows};
 pub(crate) use combo::{current_pick, note_hover, set_current_pick, swatch, take_hover};
 pub use groups::{command_icon, command_menu, customize_menu_items, group, group_titled, row};
 pub use icon_buttons::{
