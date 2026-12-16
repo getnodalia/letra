@@ -1070,13 +1070,17 @@ fn visuals(t: &Tokens) -> Visuals {
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, t.border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, t.text);
     v.widgets.inactive.bg_fill = t.input;
-    v.widgets.inactive.weak_bg_fill = t.input;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, t.input_border);
+    // A button has no outline: it is a shade darker than what it sits on, darker still on hover
+    // and press. Fields are filled the same way.
+    let control = t.hover.lerp_to_gamma(t.panel, 0.5);
+    v.widgets.inactive.weak_bg_fill = control;
+    v.widgets.inactive.bg_stroke = Stroke::NONE;
+    v.extreme_bg_color = control;
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, t.text);
     v.widgets.inactive.corner_radius = CornerRadius::same(CONTROL_RADIUS as u8 / 2 + 2);
     v.widgets.hovered.bg_fill = t.hover;
     v.widgets.hovered.weak_bg_fill = t.hover;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, t.border_strong);
+    v.widgets.hovered.bg_stroke = Stroke::NONE;
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, t.text);
     v.widgets.hovered.corner_radius = CornerRadius::same(CONTROL_RADIUS as u8 / 2 + 2);
     v.widgets.active.bg_fill = t.pressed;

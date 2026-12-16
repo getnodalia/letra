@@ -386,7 +386,13 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
 /// Paint NDL's icon `ndl` (its kebab-case name) into `r` in NDL's bold style. False when NDL has
 /// no such icon.
 pub fn paint_ndl(p: &Painter, r: Rect, ndl: &str, c: Color32) -> bool {
-    nodalia_theme::icons::get(ndl).is_some_and(|icon| nodalia_theme::icons::paint(p, r, icon, nodalia_theme::icons::Style::bold(c)))
+    paint_ndl_enabled(p, r, ndl, c, true)
+}
+
+/// [`paint_ndl`] in NDL's Office style (the tool's colour, on a tile when large); a disabled
+/// tool is the plain glyph in `c`.
+fn paint_ndl_enabled(p: &Painter, r: Rect, ndl: &str, c: Color32, enabled: bool) -> bool {
+    nodalia_theme::icons::get(ndl).is_some_and(|icon| nodalia_theme::icons::office::paint_office(p, r, icon, c, enabled))
 }
 
 /// The colour bar under an icon whose button shows a colour (highlight, font colour, shading):
@@ -402,19 +408,21 @@ fn bar(name: &str) -> Option<Color32> {
 /// Paint icon `name` into `r`. `c` is the line colour; the accent colours shape previews. Every
 /// icon comes from NDL's shared set ([`ndl_name`]); `shape.*` are previews of insertable shapes.
 pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
+    // Callers draw a disabled tool with its accent equal to its ink.
+    let enabled = accent != c;
     if let Some(ndl) = ndl_name(name) {
         match bar(name) {
             Some(colour) => {
                 // The glyph sits above the bar, the way the button reads: tool, then colour.
                 let glyph = Rect::from_min_max(r.min, pos2(r.max.x, r.max.y - r.height() * 0.2));
                 let glyph = Rect::from_center_size(glyph.center(), vec2(glyph.height(), glyph.height()));
-                paint_ndl(p, glyph, ndl, c);
+                paint_ndl_enabled(p, glyph, ndl, c, enabled);
                 let y0 = r.min.y + r.height() * 0.825;
                 let bar = Rect::from_min_max(pos2(r.min.x + r.width() * 0.1, y0), pos2(r.max.x - r.width() * 0.1, y0 + r.height() * 0.125));
                 p.rect_filled(bar, 0.0, colour);
             }
             None => {
-                paint_ndl(p, r, ndl, c);
+                paint_ndl_enabled(p, r, ndl, c, enabled);
             }
         }
         return;

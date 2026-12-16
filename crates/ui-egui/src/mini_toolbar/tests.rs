@@ -186,6 +186,22 @@ fn bar_layer(h: &egui_kittest::Harness<'static, WordApp>) -> Option<egui::LayerI
     h.ctx.memory(|m| m.areas().visible_layer_ids().into_iter().find(|l| l.id == egui::Id::unique("wc_mini_toolbar")))
 }
 
+/// Clicks the dropdown arrow that belongs to the text box `field`: the "… options" button on its row,
+/// nearest on its right.
+fn click_arrow_of(h: &mut egui_kittest::Harness<'static, WordApp>, field: egui::Rect) {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let at = h
+        .get_all_by_role(Role::Button)
+        .filter(|n| n.accesskit_node().label().is_some_and(|l| l.ends_with(" options")))
+        .map(|n| n.rect())
+        .filter(|r| (r.center().y - field.center().y).abs() < 6.0 && r.center().x > field.center().x)
+        .min_by(|a, b| a.min.x.total_cmp(&b.min.x))
+        .map(|r| r.center())
+        .expect("the box has an arrow");
+    click_at(h, at);
+}
+
 fn click_at(h: &mut egui_kittest::Harness<'static, WordApp>, at: egui::Pos2) {
     h.event(egui::Event::PointerMoved(at));
     for pressed in [true, false] {
@@ -212,7 +228,7 @@ fn hovering_a_size_in_the_bars_list_previews_it() {
         .filter(|r| viewport.contains_rect(*r))
         .max_by(|a, b| a.min.x.total_cmp(&b.min.x))
         .expect("the bar has a size box");
-    click_at(&mut h, pos2(size_box.max.x + 8.0, size_box.center().y));
+    click_arrow_of(&mut h, size_box);
     let twenty = h.get_by_label("20").rect().center();
     h.event(egui::Event::PointerMoved(twenty));
     steps(&mut h);
@@ -236,7 +252,7 @@ fn hovering_and_clicking_a_font_in_the_bars_list() {
         .filter(|r| viewport.contains_rect(*r))
         .min_by(|a, b| a.min.y.total_cmp(&b.min.y).then(a.min.x.total_cmp(&b.min.x)))
         .expect("the bar has a font box");
-    click_at(&mut h, pos2(font_box.max.x + 8.0, font_box.center().y));
+    click_arrow_of(&mut h, font_box);
     let family = h.state_mut().previews.families().into_iter().find(|f| f != "Aptos Display" && f != "Aptos").expect("another family is installed");
     let at = h.get_all_by_label(&family).map(|n| n.rect().center()).find(|p| p.y > font_box.max.y).expect("the list shows the family");
     h.event(egui::Event::PointerMoved(at));
@@ -262,8 +278,7 @@ fn a_picked_font_joins_the_recent_section_on_the_next_open() {
         .filter(|r| viewport.contains_rect(*r))
         .min_by(|a, b| a.min.y.total_cmp(&b.min.y).then(a.min.x.total_cmp(&b.min.x)))
         .expect("the bar has a font box");
-    let arrow = pos2(font_box.max.x + 8.0, font_box.center().y);
-    click_at(&mut h, arrow);
+    click_arrow_of(&mut h, font_box);
     let family = h.state_mut().previews.families().into_iter().find(|f| f != "Aptos Display" && f != "Aptos").expect("another family is installed");
     let at = h.get_all_by_label(&family).map(|n| n.rect().center()).find(|p| p.y > font_box.max.y).expect("the list shows the family");
     h.event(egui::Event::PointerMoved(at));
@@ -275,7 +290,7 @@ fn a_picked_font_joins_the_recent_section_on_the_next_open() {
     assert_eq!(h.query_all_by_label("Recently Used Fonts").count(), 0, "the list does not shift under the pointer");
     assert_eq!(h.query_all_by_label("Add Font…").count(), 0, "picking a family closes the list");
     steps(&mut h);
-    click_at(&mut h, arrow);
+    click_arrow_of(&mut h, font_box);
     assert_eq!(h.query_all_by_label("Recently Used Fonts").count(), 1, "the next open lists the family first");
 }
 
@@ -440,13 +455,13 @@ fn context_menu_toolbar_formats_the_selection_and_opens_its_size_list() {
         .filter(|r| viewport.contains_rect(*r))
         .max_by(|a, b| a.min.x.total_cmp(&b.min.x))
         .expect("the context toolbar has a size box");
-    click_at(&mut h, pos2(size_box.max.x + 8.0, size_box.center().y));
+    click_arrow_of(&mut h, size_box);
     let twenty = h.get_by_label("20").rect().center();
     click_at(&mut h, twenty);
     assert_eq!(format_state(&mut h).get("size").and_then(Value::as_f64), Some(20.0));
     assert_eq!(h.state().session.sel, selection);
     assert!(h.state().canvas.context_menu_open, "picking a font size keeps the parent menu available");
-    click_at(&mut h, pos2(size_box.max.x + 8.0, size_box.center().y));
+    click_arrow_of(&mut h, size_box);
     assert!(egui::Popup::is_any_open(&h.ctx), "the child list is open");
     h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
     steps(&mut h);
@@ -557,7 +572,7 @@ fn escape_in_a_ribbon_list_does_not_open_the_context_menu() {
         .map(|n| n.rect())
         .min_by(|a, b| a.min.y.total_cmp(&b.min.y))
         .expect("the ribbon has a size field");
-    click_at(&mut h, pos2(size.max.x + 8.0, size.center().y));
+    click_arrow_of(&mut h, size);
     assert!(egui::Popup::is_any_open(&h.ctx));
     h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
     steps(&mut h);
@@ -617,7 +632,7 @@ fn picking_from_a_ribbon_list_over_the_page_keeps_the_bar_away() {
     // The ribbon's size box is the topmost one showing the size; the bar has its own.
     let size_box = h.get_all_by_role(Role::TextInput).filter(|n| n.value().as_deref() == Some(size.as_str())).map(|n| n.rect());
     let size_box = size_box.min_by(|a, b| a.min.y.total_cmp(&b.min.y)).expect("the ribbon has a size box");
-    click_at(&mut h, pos2(size_box.max.x + 8.0, size_box.center().y));
+    click_arrow_of(&mut h, size_box);
     assert!(bar_layer(&h).is_none(), "opening the ribbon's list puts the bar away");
     let page = h.state().canvas.canvas_rect.expect("the document is shown");
     let item = h.get_by_label("28").rect().center();
@@ -685,7 +700,7 @@ fn picking_from_the_bars_own_list_keeps_it() {
     // Its two boxes are font and size; the size box's arrow is just right of the rightmost.
     let size_box = h.get_all_by_role(Role::TextInput).map(|n| n.rect()).filter(|r| bar.contains_rect(*r)).max_by(|a, b| a.min.x.total_cmp(&b.min.x));
     let size_box = size_box.expect("the bar has a size box");
-    click_at(&mut h, pos2(size_box.max.x + 8.0, size_box.center().y));
+    click_arrow_of(&mut h, size_box);
     let twenty = h.get_by_label("20").rect().center();
     click_at(&mut h, twenty);
     assert_eq!(format_state(&mut h).get("size").and_then(Value::as_f64), Some(20.0), "the bar's size list applied 20 pt");

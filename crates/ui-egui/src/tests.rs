@@ -4506,12 +4506,7 @@ fn the_font_box_lists_recently_used_fonts_first() {
     assert_eq!(st.get("font").and_then(Value::as_str), Some("Recent Font Alpha"));
     assert_eq!(h.state().ui.recent_fonts, ["Recent Font Alpha", "Recent Font Beta"]);
     // The arrow's list has the sections too; a click on a heading leaves it open.
-    let field = h.get(By::new().role(Role::TextInput).value("Recent Font Alpha")).rect();
-    let arrow = egui::pos2(field.max.x + 8.0, field.center().y);
-    for pressed in [true, false] {
-        h.hover_at(arrow);
-        h.event(egui::Event::PointerButton { pos: arrow, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
-    }
+    h.get(By::new().role(Role::Button).label_contains("Font options")).click();
     h.run_steps(3);
     assert!(egui::Popup::is_any_open(&h.ctx), "the arrow opened the list");
     h.get_by_label("All Fonts").click();
