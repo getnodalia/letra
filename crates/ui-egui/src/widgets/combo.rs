@@ -552,8 +552,9 @@ fn combo_impl(ui: &mut Ui, options: ComboOptions<'_>) -> Option<String> {
         // It reaches one border width under the field, so the field's right border is the only line
         // between them: two borders side by side read as a double-width divider.
         let (ar_radius, under) = arrow_box_shape(rtl, ar, r);
-        let fill = if aresp.hovered() { t.hover } else { t.input };
-        let arrow_box = egui::epaint::RectShape::new(under, ar_radius, fill, Stroke::new(ARROW_BORDER, t.input_border), egui::StrokeKind::Inside);
+        let fill = if aresp.hovered() { t.hover } else { t.control };
+        // Like the field, the arrow has no outline: both are a fill a shade off the background.
+        let arrow_box = egui::epaint::RectShape::new(under, ar_radius, fill, Stroke::NONE, egui::StrokeKind::Inside);
         ui.painter().set(arrow_bg, arrow_box);
         // Not while typing: the family list drops from the field's bottom edge and the hint would cover it.
         // A field only focused by Tab, with nothing typed, still gets its (delayed) keyboard hint.

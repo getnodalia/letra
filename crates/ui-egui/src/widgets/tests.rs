@@ -704,9 +704,9 @@ fn combo_field_and_arrow_share_one_outline() {
         assert!(!corners.iter().any(|c| c.nw > 0 && c.ne > 0), "focused {focused}: a part is still rounded all round: {corners:?}");
         // One divider as wide as the other borders: the arrow's left border lies exactly under
         // the field's right border, and the field is painted over it.
-        assert!(field.3 > 0.0 && arrow.3 == field.3, "focused {focused}: borders {} and {} differ", field.3, arrow.3);
+        assert!(arrow.3 == 0.0, "focused {focused}: the arrow has no outline, got {}", arrow.3);
         assert!(
-            (arrow.1.min.x - (field.1.max.x - field.3)).abs() < 0.01,
+            (arrow.1.min.x - (field.1.max.x - 1.0)).abs() < 0.01,
             "focused {focused}: arrow {:?} and field {:?} borders stand apart",
             arrow.1,
             field.1
