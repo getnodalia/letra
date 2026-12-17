@@ -208,7 +208,9 @@ fn separator(ui: &mut Ui, t: &Tokens) {
 
 /// The look the office suite's shared File pieces draw with: Letra's palette and semibold face.
 pub(crate) fn look(ui: &Ui) -> office::Look {
-    crate::assistant::look(ui.visuals().dark_mode)
+    // Built here, not through the assistant's helper: that module is not part of the web build.
+    let mode = if ui.visuals().dark_mode { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light };
+    office::Look::new(crate::theme::palette(mode)).with_bold(crate::theme::semibold(1.0).family)
 }
 
 /// The page's main command (Browse…): filled with the accent, no outline.
