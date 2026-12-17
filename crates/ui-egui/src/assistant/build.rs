@@ -17,6 +17,9 @@ use super::{LetraHost, clip, forbidden, object, str_arg, text, tool};
 /// Most blocks one `build_document` call writes, and the items in one list.
 const MAX_BLOCKS: usize = 400;
 const MAX_ITEMS: usize = 200;
+/// The engine's own table limits (`insert.spreadsheet`), checked before any padding.
+const MAX_TABLE_ROWS: usize = 1000;
+const MAX_TABLE_COLS: usize = 63;
 /// Most commands one `run_commands` call runs.
 const MAX_BATCH: usize = 60;
 /// Findings the automatic check hands back in one message.
@@ -275,8 +278,9 @@ impl LetraHost<'_> {
     /// Writes one paragraph at the caret and ends it with a new empty one.
     fn write_para(&mut self, p: &Para<'_>, content: &str) -> Result<(), String> {
         self.cmd("para.reset", json!({}))?;
-        self.cmd("format.resetChar", json!({}))?;
         self.cmd("para.style", json!({"style": p.style}))?;
+        // After the style: setting a style clears the pending character reset.
+        self.cmd("format.resetChar", json!({}))?;
         if let Some(props) = &p.props {
             self.cmd("para.set", json!({"props": props}))?;
         }
@@ -311,7 +315,8 @@ impl LetraHost<'_> {
         }
         let base = (p.bold, p.italic);
         for seg in segments(content) {
-            let (want_b, want_i) = if styled { (bold, italic) } else { (seg.bold || base.0, seg.italic || base.1) };
+            // A styled paragraph (heading, title) is bold by its style: emphasis only adds to it.
+            let (want_b, want_i) = if styled { (bold || seg.bold, seg.italic || base.1) } else { (seg.bold || base.0, seg.italic || base.1) };
             if want_b != bold {
                 self.cmd("format.bold", json!({"value": want_b}))?;
                 bold = want_b;
@@ -331,11 +336,11 @@ impl LetraHost<'_> {
     fn write_list(&mut self, items: &[String], numbered: bool) -> Result<(), String> {
         let last = items.len().saturating_sub(1);
         for (i, item) in items.iter().enumerate() {
-            self.cmd("format.resetChar", json!({}))?;
             if i == 0 {
                 self.cmd("para.reset", json!({}))?;
                 self.cmd("para.style", json!({"style": "ListParagraph"}))?;
             }
+            self.cmd("format.resetChar", json!({}))?;
             // The list carries on from the item before; only the first turns it on.
             if i == 0 {
                 if numbered {
@@ -376,6 +381,12 @@ impl LetraHost<'_> {
         if rows.is_empty() || cols == 0 {
             return Err("a table needs at least one row with one cell".into());
         }
+        if rows.len() > MAX_TABLE_ROWS || cols > MAX_TABLE_COLS {
+            return Err(format!(
+                "a table holds at most {MAX_TABLE_ROWS} rows and {MAX_TABLE_COLS} columns (got {} rows, {cols} columns): split it",
+                rows.len()
+            ));
+        }
         let rows: Vec<Vec<String>> = rows
             .into_iter()
             .map(|mut r| {
@@ -399,7 +410,7 @@ impl LetraHost<'_> {
             self.cmd("table.shading", json!({"color": accent}))?;
             self.cmd("format.color", json!({"color": "FFFFFF"}))?;
             self.cmd("format.bold", json!({"value": true}))?;
-            self.cmd("table.repeatHeader", json!({}))?;
+            self.cmd("table.repeatHeader", json!({"value": true}))?;
         }
         if let Some(widths) = b.get("widths").and_then(Value::as_array) {
             for (c, w) in widths.iter().take(cols).enumerate() {
@@ -485,14 +496,11 @@ impl LetraHost<'_> {
                 self.write_para(&p, content)?;
             }
             "bullets" | "numbered" => {
-                let items: Vec<String> = b
-                    .get("items")
-                    .and_then(Value::as_array)
-                    .ok_or("a list needs `items`: an array of strings")?
-                    .iter()
-                    .take(MAX_ITEMS)
-                    .map(cell_text)
-                    .collect();
+                let raw = b.get("items").and_then(Value::as_array).ok_or("a list needs `items`: an array of strings")?;
+                if raw.len() > MAX_ITEMS {
+                    return Err(format!("a list holds at most {MAX_ITEMS} items (got {}): split it into two lists", raw.len()));
+                }
+                let items: Vec<String> = raw.iter().map(cell_text).collect();
                 if items.is_empty() {
                     return Err("a list needs at least one item".into());
                 }
@@ -579,11 +587,10 @@ impl LetraHost<'_> {
         let hf = d.get("headingFont").and_then(Value::as_str).filter(|f| !f.trim().is_empty());
         let bf = d.get("bodyFont").and_then(Value::as_str).filter(|f| !f.trim().is_empty());
         if hf.is_some() || bf.is_some() {
-            let heading = hf.or(bf).unwrap_or_default();
-            let mut p = json!({"heading": heading});
-            if let Some(b) = bf {
-                p["body"] = json!(b);
-            }
+            // Whichever one the call leaves out keeps the theme's current font.
+            let heading = hf.map(str::to_string).unwrap_or_else(|| self.app.session.doc.settings.major_font.to_string());
+            let body = bf.map(str::to_string).unwrap_or_else(|| self.app.session.doc.settings.minor_font.to_string());
+            let p = json!({"heading": heading, "body": body});
             self.cmd("design.themeFonts", p)?;
             done.push("fonts");
         }

@@ -86,7 +86,9 @@ pub fn findings(doc: &Document) -> Vec<Value> {
                 let path = Path::top(i);
                 let text = p.plain_text();
                 let trimmed = text.trim();
-                if trimmed.is_empty() && p.section.is_none() && p.objects.is_empty() {
+                // `trim` also strips form feeds, so a manual page break would look empty.
+                let breaks = text.contains('\u{c}') || p.props.page_break_before == Some(true);
+                if trimmed.is_empty() && p.section.is_none() && p.objects.is_empty() && !breaks {
                     empties += 1;
                     if blank_start.is_none() {
                         blank_start = Some(i);
