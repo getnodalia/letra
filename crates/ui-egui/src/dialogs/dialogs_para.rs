@@ -562,6 +562,7 @@ pub fn borders(app: &mut WordApp, ui: &mut Ui, f: &mut BordersForm) -> bool {
         f.tab = k as u8;
     }
     ui.add_space(6.0);
+    let floor = nodalia_theme::dialog::TabFloor::begin(ui, "borders_dialog");
     let theme = app.session.doc.settings.theme_colors.clone();
     match f.tab {
         0 => {
@@ -594,6 +595,7 @@ pub fn borders(app: &mut WordApp, ui: &mut Ui, f: &mut BordersForm) -> bool {
             });
         }
     }
+    floor.end(ui);
     let (ok, cancel) = buttons(ui, tl!("OK"));
     if ok {
         f.apply(app);

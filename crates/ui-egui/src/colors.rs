@@ -496,6 +496,7 @@ fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
         d.tab = if k == 0 { ColorsTab::Standard } else { ColorsTab::Custom };
     }
     ui.add_space(6.0);
+    let floor = nodalia_theme::dialog::TabFloor::begin(ui, "colors_dialog");
     ui.horizontal(|ui| {
         crate::rtl::vertical(ui, |ui| {
             ui.set_width(330.0);
@@ -509,6 +510,7 @@ fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
             preview(ui, d, &t);
         });
     });
+    floor.end(ui);
     let mut out = None;
     ui.add_space(8.0);
     ui.horizontal(|ui| {

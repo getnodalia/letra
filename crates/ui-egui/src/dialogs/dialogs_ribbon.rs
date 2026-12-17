@@ -96,6 +96,7 @@ pub fn customize_ribbon(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm) -> b
         f.message.clear();
     }
     ui.add_space(6.0);
+    let floor = nodalia_theme::dialog::TabFloor::begin(ui, "customize_ribbon");
     let (left, right, h) = (150.0, 230.0, 300.0);
     ui.add(egui::TextEdit::singleline(&mut f.filter).hint_text(tl!("Search")).desired_width(left + right + 8.0));
     let mut cats: Vec<(String, String)> = categories(app).into_iter().map(|c| (c.clone(), tl!(&c).to_string())).collect();
@@ -131,6 +132,7 @@ pub fn customize_ribbon(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm) -> b
     if !f.message.is_empty() {
         ui.colored_label(ui.visuals().warn_fg_color, f.message.as_str());
     }
+    floor.end(ui);
     ui.add_space(6.0);
     if f.confirm_reset {
         let ask = match f.page {
