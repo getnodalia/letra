@@ -467,14 +467,17 @@ impl Host for LetraHost<'_> {
     }
 
     fn call(&mut self, tool: &str, input: &Value) -> Result<Value, String> {
-        // One tool call is one undo step, and a call that fails leaves the document as it was.
+        // One tool call is one undo step, and a call that fails leaves the document as it was:
+        // the snapshot puts back the document, the selection and both history stacks, so a
+        // failed edit does not show up in Redo and the person's own redo history survives.
+        let snapshot = self.app.session.edit_snapshot();
         let mark = self.app.session.undo_mark();
-        let depth = self.app.session.undo_depth();
         let result = self.dispatch(tool, input);
-        let made = self.app.session.undo_depth().saturating_sub(depth);
+        // The mark counts steps pushed out of a full history too, so a long build still folds.
+        let made = self.app.session.undo_mark().saturating_sub(mark);
         match &result {
             Ok(_) if made > 1 => self.app.session.merge_undo_since(mark),
-            Err(_) if made > 0 => drop(self.app.session.undo_steps(made)),
+            Err(_) => self.app.session.restore(snapshot),
             _ => {}
         }
         result

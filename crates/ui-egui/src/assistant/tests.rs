@@ -347,6 +347,11 @@ fn a_failed_build_changes_nothing() {
     let mut a = app();
     let mut h = host(&mut a);
     h.call("type_text", &json!({"text": "Mine"})).unwrap();
+    // The person's own redo history is not the assistant's to lose.
+    h.call("type_text", &json!({"text": " more"})).unwrap();
+    h.undo(1).unwrap();
+    let redo_before = a.session.redo_label().map(str::to_string);
+    let mut h = host(&mut a);
     let depth = h.undo_depth();
     let before = text_of(&mut a);
     let bad = json!({"blocks": [{"type": "heading", "text": "Fine"}, {"type": "table", "values": []}]});
@@ -354,6 +359,8 @@ fn a_failed_build_changes_nothing() {
     assert!(e.contains("block 1"), "{e}");
     assert_eq!(text_of(&mut a), before);
     assert_eq!(host(&mut a).undo_depth(), depth);
+    assert_eq!(a.session.redo_label().map(str::to_string), redo_before, "and the redo history is as it was");
+    assert!(a.session.can_redo());
     let e = host(&mut a).call("build_document", &json!({"blocks": [{"type": "nonsense"}]})).unwrap_err();
     assert!(e.contains("unknown block type"), "{e}");
 }
