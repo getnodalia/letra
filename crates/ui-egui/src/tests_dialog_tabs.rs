@@ -93,3 +93,24 @@ fn customize_ribbon_tabs_switch_pages() {
         _ => 9,
     });
 }
+
+/// Picking a tab with less in it doesn't shrink the dialog: the shared OK button stays put.
+#[test]
+fn colors_ok_button_stays_put_between_tabs() {
+    let mut h = harness("colors");
+    let ok = |h: &egui_kittest::Harness<'static, WordApp>| tab_button(h, "OK").rect();
+    let first = ok(&h);
+    for tab in ["Custom", "Standard", "Custom"] {
+        tab_button(&h, tab).click();
+        settle(&mut h);
+        settle(&mut h);
+    }
+    tab_button(&h, "Standard").click();
+    settle(&mut h);
+    // Custom was visited, so Standard can only be as big or bigger than first: compare the two tabs
+    // at their settled sizes.
+    let standard = ok(&h);
+    tab_button(&h, "Custom").click();
+    settle(&mut h);
+    assert_eq!(standard, ok(&h), "OK moved when the tab changed (first seen at {first:?})");
+}
