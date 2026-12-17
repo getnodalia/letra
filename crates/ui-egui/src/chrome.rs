@@ -1016,7 +1016,12 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             } else if resp.hovered() {
                                 ui.painter().rect_filled(r, 3.0, t.hover);
                             }
-                            icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
+                            icons::paint_plain(
+                                ui.painter(),
+                                Rect::from_center_size(r.center(), vec2(17.0, 17.0)),
+                                icon,
+                                if on { t.text } else { t.text_dim },
+                            );
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
                             if resp.on_hover_text(name).clicked() {
                                 let _ = app.run(id, json!({}));
@@ -1033,7 +1038,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             ui.painter().rect_filled(r, 3.0, t.hover);
                         }
                         let icon_at = pos2(crate::rtl::lead_left(rtl, r, 2.0, 16.0), r.min.y + 2.0);
-                        icons::paint(ui.painter(), Rect::from_min_size(icon_at, vec2(16.0, 16.0)), "focus", t.icon, t.accent);
+                        icons::paint_plain(ui.painter(), Rect::from_min_size(icon_at, vec2(16.0, 16.0)), "focus", t.text_dim);
                         let ffont = TypeRung::Caption.regular();
                         let ftrack = TypeRung::Caption.tracking();
                         paint_text(
@@ -1084,7 +1089,7 @@ fn small_icon(ui: &mut Ui, icon: &str, tip: &str) -> bool {
     if resp.hovered() {
         ui.painter().rect_filled(r, 3.0, t.hover);
     }
-    icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
+    icons::paint_plain(ui.painter(), r.shrink(1.0), icon, t.text_dim);
     resp.on_hover_text(tip).clicked()
 }
 

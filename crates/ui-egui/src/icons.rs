@@ -405,6 +405,22 @@ fn bar(name: &str) -> Option<Color32> {
     }
 }
 
+/// A status-bar icon: NDL's glyph for `name` in one ink and the regular weight, so a row of small
+/// icons reads as a set (the composed colour drawings belong to the ribbon).
+pub fn paint_plain(p: &Painter, r: Rect, name: &str, c: Color32) {
+    let size = r.width().min(r.height());
+    if !size.is_finite() || size <= 0.5 {
+        return;
+    }
+    let square = Rect::from_center_size(r.center(), vec2(size, size));
+    if let Some(ndl) = ndl_name(name).and_then(nodalia_theme::icons::get)
+        && nodalia_theme::icons::paint(p, square, ndl, nodalia_theme::icons::Style::regular(c))
+    {
+        return;
+    }
+    paint(p, r, name, c, c);
+}
+
 /// Paint icon `name` into `r`. `c` is the line colour; the accent colours shape previews. Every
 /// icon comes from NDL's shared set ([`ndl_name`]); `shape.*` are previews of insertable shapes.
 pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
