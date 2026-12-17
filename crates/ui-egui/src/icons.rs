@@ -405,6 +405,23 @@ fn bar(name: &str) -> Option<Color32> {
     }
 }
 
+/// NDL's glyph for `name` in one ink and the regular weight, for compact chrome controls (the
+/// title bar and the status bar) so a row of small icons reads as a set (the composed colour
+/// drawings belong to the ribbon).
+pub fn paint_plain(p: &Painter, r: Rect, name: &str, c: Color32) {
+    let size = r.width().min(r.height());
+    if !size.is_finite() || size <= 0.5 {
+        return;
+    }
+    let square = Rect::from_center_size(r.center(), vec2(size, size));
+    if let Some(ndl) = ndl_name(name).and_then(nodalia_theme::icons::get)
+        && nodalia_theme::icons::paint(p, square, ndl, nodalia_theme::icons::Style::regular(c))
+    {
+        return;
+    }
+    paint(p, r, name, c, c);
+}
+
 /// Paint icon `name` into `r`. `c` is the line colour; the accent colours shape previews. Every
 /// icon comes from NDL's shared set ([`ndl_name`]); `shape.*` are previews of insertable shapes.
 pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
@@ -419,7 +436,7 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                 paint_ndl_enabled(p, glyph, ndl, c, enabled);
                 let y0 = r.min.y + r.height() * 0.825;
                 let bar = Rect::from_min_max(pos2(r.min.x + r.width() * 0.1, y0), pos2(r.max.x - r.width() * 0.1, y0 + r.height() * 0.125));
-                p.rect_filled(bar, 0.0, colour);
+                nodalia_theme::office_chrome::paint_color_bar(p, bar, colour, crate::theme::Tokens::get(p.ctx()).ribbon);
             }
             None => {
                 paint_ndl_enabled(p, r, ndl, c, enabled);
