@@ -737,7 +737,8 @@ fn paragraph_dialog_changes_direction() {
 }
 
 /// Switching the Paragraph dialog's tabs re-centred it, so the tab strip jumped up and down
-/// by half the height difference (#507): the top edge now stays put and only the bottom moves.
+/// by half the height difference (#507): the top edge now stays put, and the dialog keeps the
+/// size of the biggest tab it has shown, so OK stays put too.
 #[test]
 fn switching_paragraph_tabs_keeps_the_top_edge() {
     use egui_kittest::kittest::Queryable;
@@ -763,7 +764,9 @@ fn switching_paragraph_tabs_keeps_the_top_edge() {
         tops.push(h.get_by_label("Indents and Spacing").rect().top());
         oks.push(h.get_by_role_and_label(egui::accesskit::Role::Button, "OK").rect().top());
     }
-    assert!((oks[0] - oks[1]).abs() > 10.0, "the tabs differ in height: {oks:?}");
+    for ok in &oks {
+        assert!((ok - oks[0]).abs() <= 0.5, "OK stays put when the tab changes: {oks:?}");
+    }
     for t in &tops {
         assert!((t - tops[0]).abs() <= 0.5, "the tab strip stays put: {tops:?}");
     }

@@ -285,6 +285,7 @@ fn paragraph_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         *tab = k as u8;
     }
     ui.add_space(6.0);
+    let floor = nodalia_theme::dialog::TabFloor::begin(ui, "paragraph_dialog");
     match *tab {
         0 => {
             crate::widgets::section(ui, tl!("General"), |ui| {
@@ -375,6 +376,7 @@ fn paragraph_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             });
         }
     }
+    floor.end(ui);
     ui.add_space(6.0);
     let tabs = ui.button(tl!("Tabs…")).clicked();
     let (ok, cancel) = buttons(ui, tl!("OK"));
@@ -403,6 +405,7 @@ fn find_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     if *tab == FindTab::GoTo {
         return goto_body(app, ui, goto_what, goto_target, message);
     }
+    let floor = nodalia_theme::dialog::TabFloor::begin(ui, "find_dialog");
     let replace_mode = *tab == FindTab::Replace;
     ui.horizontal(|ui| {
         let find_label = ui.label(tl!("Find what:"));
@@ -480,6 +483,7 @@ fn find_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     if !message.is_empty() {
         ui.label(egui::RichText::new(message.as_str()).weak());
     }
+    floor.end(ui);
     let mut close = false;
     ui.horizontal(|ui| {
         if replace_mode {
