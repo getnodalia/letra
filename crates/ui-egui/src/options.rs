@@ -134,38 +134,51 @@ fn pane_label(id: &str) -> &'static str {
     }
 }
 
-/// The Preferences page: every pane in one scrolling page, General first, as in every Nodalia
-/// office app. Choosing a pane (`file.options` with `pane`, or `app.ui.options_pane`) scrolls to
-/// its heading.
+/// The icon of each pane in the pane column, in [`PANES`] order.
+fn pane_icon(id: &str) -> &'static str {
+    match id {
+        "display" => "appearance",
+        "proofing" => "spellcheck",
+        "save" => "save",
+        "language" => "globe",
+        "accessibility" => "accessibility",
+        "advanced" => "workspace",
+        "agents" => "sparkle",
+        _ => "settings",
+    }
+}
+
+/// The Preferences page, as in every Nodalia office app: the panes down the left, the chosen
+/// pane's settings beside them. The pane shown is `app.ui.options_pane` (set by a click here, by
+/// `file.options` with `pane`, or by the assistant's settings button).
 pub fn page(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     ui.label(RichText::new(tl!("Preferences")).font(crate::theme::regular(28.0)));
     ui.add_space(18.0);
-    let wanted = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
-    // Scroll once per request, so the page then scrolls freely.
-    let pending = std::mem::take(&mut app.options_scroll);
-    for (n, id) in PANES.into_iter().enumerate() {
-        if n > 0 {
-            ui.add_space(14.0);
-            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover());
-            ui.painter().rect_filled(line, 0.0, t.border);
-            ui.add_space(14.0);
-        }
-        let heading = ui.label(RichText::new(tl!(pane_label(id))).font(semibold(19.0)));
-        heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, tl!(pane_label(id))));
-        // General is the top of the page, so asking for it keeps the page's title in view.
-        if pending && id == wanted && n > 0 {
-            // At once, as a jump to a section: an animation would still be on its way when the
-            // first click lands.
-            ui.scroll_to_rect_animation(heading.rect, Some(egui::Align::TOP), egui::style::ScrollAnimation::none());
-        }
+    let look = office_look(t.dark);
+    let shown = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
+    app.options_scroll = false;
+    let panes: Vec<nodalia_theme::office_prefs::Pane> =
+        PANES.iter().map(|id| nodalia_theme::office_prefs::Pane::new(id, tl!(pane_label(id)), pane_icon(id))).collect();
+    let picked = nodalia_theme::office_prefs::preferences(ui, &look, &panes, &shown, |ui| {
+        let heading = ui.label(RichText::new(tl!(pane_label(&shown))).font(semibold(19.0)));
+        heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, tl!(pane_label(&shown))));
         ui.add_space(4.0);
         crate::rtl::vertical(ui, |ui| {
             // A bounded column, so a pane's own scroll areas (the custom dictionary) have a width.
             ui.set_max_width(ui.available_width());
-            pane(app, ui, id)
+            pane(app, ui, &shown)
         });
+    });
+    if let Some(id) = picked {
+        app.ui.options_pane = id;
     }
+}
+
+/// The look the shared Preferences pieces draw with: Letra's palette and its semibold family.
+fn office_look(dark: bool) -> nodalia_theme::office::Look {
+    let mode = if dark { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light };
+    nodalia_theme::office::Look::new(crate::theme::palette(mode)).with_bold(crate::theme::semibold(1.0).family)
 }
 
 /// Draws one pane's settings.
@@ -735,16 +748,15 @@ fn agents(app: &mut WordApp, ui: &mut Ui) {
 /// Interface theme: Light, Dark, or follow the system's appearance (#115).
 fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Appearance;
-    let label = ui.label(tl!("Interface theme:"));
-    let combo = nodalia_ui::ComboBox::from_id_salt("interface_theme").selected_text(tl!(app.ui.theme.label())).width(220.0).show_ui(ui, |ui| {
-        for a in Appearance::ALL {
-            if ui.selectable_label(app.ui.theme == a, tl!(a.label())).clicked() {
-                let _ = app.run("ui.theme", json!({"value": a.code()}));
-            }
-        }
-    });
-    combo.response.labelled_by(label.id);
-    ui.end_row();
+    let t = Tokens::get(ui.ctx());
+    let look = office_look(t.dark);
+    let current = app.ui.theme.code();
+    let labels = [tl!(Appearance::ALL[0].label()), tl!(Appearance::ALL[1].label()), tl!(Appearance::ALL[2].label())];
+    let items: Vec<(&str, &str, &str)> =
+        Appearance::ALL.iter().zip(labels).zip(["monitor", "sun", "moon"]).map(|((a, label), icon)| (a.code(), icon, label)).collect();
+    if let Some(code) = nodalia_theme::office_prefs::segmented_row(ui, &look, tl!("Interface theme:"), current, &items) {
+        let _ = app.run("ui.theme", json!({"value": code}));
+    }
 }
 
 /// Which window controls the Linux and BSD desktop app draws: NDL's round ones (the default) or

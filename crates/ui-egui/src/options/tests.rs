@@ -51,10 +51,10 @@ fn user_name_field_disables_when_protection_starts() {
     assert!(h.get(user_name()).accesskit_node().is_disabled());
 }
 
-/// Preferences is one page, as in every Nodalia office app: every pane's heading is on it, in
-/// order, in any language and interface size, and asking for a pane scrolls its heading into view.
+/// Preferences shows one pane at a time, as in every Nodalia office app: each pane in the list has
+/// a tab, and choosing it shows that pane's own heading, in any language and interface size.
 #[test]
-fn preferences_is_one_page_with_every_pane() {
+fn preferences_shows_each_pane_under_its_heading() {
     if !crate::i18n::catalogs_embedded() {
         return;
     }
@@ -62,24 +62,22 @@ fn preferences_is_one_page_with_every_pane() {
         for percent in [100, 150] {
             let mut h = nav_harness(language, percent);
             let lang = crate::i18n::Lang::from_pref(language);
-            let mut last = f32::NEG_INFINITY;
             for id in letra_engine::cmd::options::PANES {
                 let label = crate::i18n::tr(lang, super::pane_label(id));
+                h.state_mut().run("file.options", json!({"pane": id})).unwrap();
+                h.run_steps(4);
                 let heading = h
                     .query_all_by_role(egui::accesskit::Role::Heading)
                     .find(|n| n.accesskit_node().label().as_deref() == Some(label))
                     .unwrap_or_else(|| panic!("{language} {percent}%: {id} has its heading"))
                     .rect();
-                assert!(heading.top() > last, "{language} {percent}%: {id} comes after the pane before it");
-                last = heading.top();
+                let screen = h.ctx.content_rect();
+                assert!(screen.contains(heading.center()), "{language} {percent}%: {id} heading is on screen: {heading:?}");
+                assert!(
+                    h.query_all_by_role(egui::accesskit::Role::Tab).any(|n| n.accesskit_node().label().as_deref() == Some(label)),
+                    "{language} {percent}%: {id} has its tab"
+                );
             }
-            h.state_mut().run("file.options", json!({"pane": "advanced"})).unwrap();
-            h.run_steps(6);
-            let label = crate::i18n::tr(lang, super::pane_label("advanced"));
-            let heading =
-                h.query_all_by_role(egui::accesskit::Role::Heading).find(|n| n.accesskit_node().label().as_deref() == Some(label)).unwrap().rect();
-            let screen = h.ctx.content_rect();
-            assert!(screen.contains(heading.center()), "{language} {percent}%: Advanced scrolled into view: {heading:?}");
         }
     }
 }

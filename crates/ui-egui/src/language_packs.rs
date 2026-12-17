@@ -1404,8 +1404,8 @@ mod tests {
         // The folder and the dictionary each language found (#1063) are in this pane.
         assert!(all.iter().any(|l| l == "Dictionaries folder:") && all.iter().any(|l| l == "Add a language…"));
         assert!(all.iter().any(|l| l == "Dictionary files"), "{all:?}");
-        // Proofing's own Custom dictionary is on the same page.
-        assert!(all.iter().any(|l| l == "Custom dictionary"));
+        // Proofing's own Custom dictionary is in its own section now, not on this pane.
+        assert!(!all.iter().any(|l| l == "Custom dictionary"), "Custom dictionary belongs to the Proofing pane");
     }
 
     /// Installing and removing a pack show in Your languages at once (the rows follow the
