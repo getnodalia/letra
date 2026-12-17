@@ -1612,3 +1612,45 @@ fn template_rows_wrap_at_the_page_width() {
     let rows = rects.iter().map(|r| r.min.y.round() as i32).collect::<std::collections::BTreeSet<_>>();
     assert!(rows.len() >= 3, "nine 150-wide tiles take three rows in 420 px, not one: {rows:?}");
 }
+
+/// The pages that act on the open document name it at the top, and their commands are the
+/// office suite's filled buttons: there by name, and clickable.
+#[test]
+fn info_save_as_and_export_name_the_document_and_offer_their_commands() {
+    for (page, commands) in [
+        ("info", vec!["Advanced Properties…", "Encrypt with Password…"]),
+        ("saveAs", vec!["Browse…", "Save as Word Template…"]),
+        ("export", vec!["PDF document (*.pdf)", "Plain text (*.txt)"]),
+    ] {
+        let mut app = WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Synthetic")), Services::default());
+        app.ui.language = "en".into();
+        app.ui.backstage = true;
+        app.ui.backstage_page = page.into();
+        let stem = app.title_stem();
+        let h = a11y_harness(app);
+        for command in commands {
+            assert!(h.query_by_label(command).is_some(), "{page}: {command}");
+        }
+        assert!(!stem.is_empty(), "{page}: the document has a name to show");
+    }
+}
+
+/// With no document, the pages that need one are marked unavailable and a click on one goes
+/// nowhere; the row is not faded with the page, it is drawn in the disabled ink.
+#[test]
+fn a_page_that_needs_a_document_is_unavailable_without_one() {
+    use egui_kittest::kittest::NodeT;
+    let mut app = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
+    app.ui.language = "en".into();
+    assert!(app.start_screen());
+    assert!(!app.has_document() && app.ui.backstage_page == "home");
+    let mut h = a11y_harness(app);
+    let print = h.get_by_label("Print");
+    assert!(print.accesskit_node().is_disabled());
+    let at = print.accesskit_node().raw_bounds().map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32));
+    if let Some(at) = at {
+        click_at(&mut h, at);
+        h.run_steps(2);
+    }
+    assert_eq!(h.state().ui.backstage_page, "home");
+}

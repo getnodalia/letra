@@ -3,7 +3,7 @@
 use egui::{Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use serde_json::json;
 
-use nodalia_theme::office;
+use nodalia_theme::{office, office_file as file};
 
 use crate::theme::{self, Gap, Tokens, island, medium, regular, semibold};
 use crate::{WordApp, icons};
@@ -168,7 +168,9 @@ fn page_row(app: &mut WordApp, ui: &mut Ui, has_document: bool, id: &'static str
 fn nav_row(ui: &mut Ui, icon: &str, label: &str, row: Row) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let rtl = crate::rtl::on();
-    let (r, resp) = ui.add_enabled_ui(row.enabled, |ui| ui.allocate_exact_size(vec2(office::NAV_WIDTH, office::NAV_ROW), Sense::click())).inner;
+    // An unavailable row is not faded with the page (that washes the icon out): it keeps the
+    // icon's shape and weight in the disabled ink, and takes no hover or click.
+    let (r, resp) = ui.allocate_exact_size(vec2(office::NAV_WIDTH, office::NAV_ROW), if row.enabled { Sense::click() } else { Sense::hover() });
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, row.enabled, row.selected, label));
     // A row reached with Tab scrolls into view (#6639).
     if resp.gained_focus() {
@@ -202,6 +204,40 @@ fn separator(ui: &mut Ui, t: &Tokens) {
     let (r, _) = ui.allocate_exact_size(vec2(office::NAV_WIDTH, 17.0), Sense::hover());
     let y = r.center().y;
     ui.painter().line_segment([pos2(r.left() + 12.0, y), pos2(r.right() - 12.0, y)], Stroke::new(1.0, t.border));
+}
+
+/// The look the office suite's shared File pieces draw with: Letra's palette and semibold face.
+pub(crate) fn look(ui: &Ui) -> office::Look {
+    // Built here, not through the assistant's helper: that module is not part of the web build.
+    let mode = if ui.visuals().dark_mode { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light };
+    office::Look::new(crate::theme::palette(mode)).with_bold(crate::theme::semibold(1.0).family)
+}
+
+/// The page's main command (Browse…): filled with the accent, no outline.
+pub(crate) fn primary(ui: &mut Ui, icon: &str, label: &str) -> egui::Response {
+    let look = look(ui);
+    file::button(ui, &look, icon, label, file::ButtonKind::Primary, true)
+}
+
+/// A secondary command beside or under the main one.
+pub(crate) fn quiet(ui: &mut Ui, icon: &str, label: &str) -> egui::Response {
+    let look = look(ui);
+    file::button(ui, &look, icon, label, file::ButtonKind::Quiet, true)
+}
+
+/// The open document at the top of a page: its name and where it is saved.
+fn summary(app: &WordApp, ui: &mut Ui) {
+    if !app.has_document() {
+        return;
+    }
+    let name = app.title_stem();
+    // A path reads left to right whatever its folders are called.
+    let place = match &app.session.path {
+        Some(path) => crate::i18n::isolate_path(&path.to_string_lossy()),
+        None => tl!("Not saved yet").to_string(),
+    };
+    let look = look(ui);
+    file::summary(ui, &look, "file-text", &name, &place);
 }
 
 /// A menu row's corner radius (as `nodalia_theme::office`).
@@ -847,14 +883,13 @@ pub(crate) fn open_recent(app: &mut WordApp, path: &str) -> Result<(), String> {
 
 fn open_page(app: &mut WordApp, ui: &mut Ui) {
     heading(ui, "Open");
-    if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
+    if primary(ui, "folder", tl!("Browse…")).clicked() {
         let _ = app.run("ui.openFileDialog", json!({}));
     }
     // Linux and the BSDs (#576): the system dialog needs a file chooser portal or zenity; when it
     // doesn't show up, Letra's own browser is always one click away.
     #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
-    if ui
-        .button(egui::RichText::new(tl!("Browse in Letra…")).font(medium(14.0)))
+    if quiet(ui, "folder", tl!("Browse in Letra…"))
         .on_hover_text(tl!("Open a file with Letra's own browser when the system file dialog doesn't appear."))
         .clicked()
     {
@@ -873,18 +908,18 @@ fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
         ui.label(egui::RichText::new(&error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);
     }
-    if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
+    summary(app, ui);
+    if primary(ui, "folder", tl!("Browse…")).clicked() {
         app.save_as_dialog();
     }
     // Linux and the BSDs (#3535): Letra's own browser when the system dialog doesn't appear.
     #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
-    if ui.button(egui::RichText::new(tl!("Browse in Letra…")).font(medium(14.0))).clicked() {
+    if quiet(ui, "folder", tl!("Browse in Letra…")).clicked() {
         let _ = app.run("ui.fileBrowser", json!({"purpose": "save"}));
     }
     // A Word template in the user templates folder, which File › New lists under Personal (#2852).
     ui.add_space(8.0);
-    if ui
-        .button(egui::RichText::new(tl!("Save as Word Template…")).font(medium(14.0)))
+    if quiet(ui, "save-as", tl!("Save as Word Template…"))
         .on_hover_text(tl!("Saves a .dotx template in your templates folder. It shows up in File › New under Personal."))
         .clicked()
     {
@@ -894,6 +929,7 @@ fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
 
 fn info_page(app: &mut WordApp, ui: &mut Ui) {
     heading(ui, "Info");
+    summary(app, ui);
     let info = app.session.run("file.info", &json!({})).unwrap_or_default();
     // Properties at the reading start, so at the right in a mirrored interface, Statistics after.
     let (first, second) = if crate::rtl::on() { (1, 0) } else { (0, 1) };
@@ -944,11 +980,7 @@ fn info_properties(app: &mut WordApp, ui: &mut Ui, info: &serde_json::Value) {
     }
     // Advanced Properties › Custom (#2982): view and edit the document's custom properties.
     ui.add_space(6.0);
-    if ui
-        .button(egui::RichText::new(tl!("Advanced Properties…")).font(medium(13.5)))
-        .on_hover_text(tl!("View and edit the document's custom properties."))
-        .clicked()
-    {
+    if quiet(ui, "", tl!("Advanced Properties…")).on_hover_text(tl!("View and edit the document's custom properties.")).clicked() {
         let _ = app.run("ui.dialog", json!({"name": "customProperties"}));
     }
     // Protect Document › Encrypt with Password (#55).
@@ -962,10 +994,10 @@ fn info_properties(app: &mut WordApp, ui: &mut Ui, info: &serde_json::Value) {
     });
     ui.horizontal(|ui| {
         let label = if encrypted { tl!("Change Password…") } else { tl!("Encrypt with Password…") };
-        if ui.button(egui::RichText::new(label).font(medium(13.5))).clicked() {
+        if quiet(ui, "lock", label).clicked() {
             let _ = app.run("file.encrypt", json!({}));
         }
-        if encrypted && ui.button(egui::RichText::new(tl!("Remove Password")).font(medium(13.5))).clicked() {
+        if encrypted && quiet(ui, "", tl!("Remove Password")).clicked() {
             let _ = app.run("file.encrypt", json!({"password": null}));
         }
     });
@@ -1019,6 +1051,7 @@ fn export_page(app: &mut WordApp, ui: &mut Ui) {
         return;
     }
     heading(ui, "Export");
+    summary(app, ui);
     ui.label(tl!("Save a copy in another format. Printing goes through a PDF you can print from any viewer."));
     ui.add_space(12.0);
     crate::print_page::export_formats(app, ui);
