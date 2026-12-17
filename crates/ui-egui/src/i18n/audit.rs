@@ -122,13 +122,14 @@ const SHARED_UPDATE_WINDOW: [&str; 4] = ["Checking for Updates", "Looking for th
 /// What Options › Assistant draws. `nodalia-assistant` translates its own text, in Spanish and
 /// English, so it never goes through this app's catalog; "Claude" and the model are a provider's
 /// own names.
-const SHARED_ASSISTANT: [&str; 14] = [
+const SHARED_ASSISTANT: [&str; 15] = [
     "API key",
     "Ask before changing the document",
     "Assistant",
     "Check connection",
     "Claude",
     "Get a key",
+    "Let the assistant see the result",
     "Model",
     "No key saved.",
     "Paste your key",
