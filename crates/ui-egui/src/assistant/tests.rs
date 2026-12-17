@@ -378,6 +378,19 @@ fn style_blocks_restyles_what_exists() {
     assert!(e.contains("no block 9"), "{e}");
 }
 
+/// Asking for a list on paragraphs that already are one keeps it (the command alone toggles).
+#[test]
+fn style_blocks_list_keeps_an_existing_list() {
+    let mut a = app();
+    host(&mut a).call("type_text", &json!({"text": "One\nTwo\nThree", "paragraphs": true})).unwrap();
+    host(&mut a).call("style_blocks", &json!({"from": 0, "to": 1, "list": "bullets"})).unwrap();
+    host(&mut a).call("style_blocks", &json!({"from": 0, "to": 2, "list": "bullets"})).unwrap();
+    let blocks = blocks_of(&mut a);
+    assert!(blocks.iter().take(3).all(|b| b.get("list").is_some()), "{blocks:?}");
+    host(&mut a).call("style_blocks", &json!({"from": 0, "to": 2, "list": "none"})).unwrap();
+    assert!(blocks_of(&mut a).iter().take(3).all(|b| b.get("list").is_none()));
+}
+
 #[test]
 fn run_commands_is_a_batch_that_is_all_or_nothing() {
     let mut a = app();

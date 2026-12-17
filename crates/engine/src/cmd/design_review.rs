@@ -150,7 +150,14 @@ pub fn findings(doc: &Document) -> Vec<Value> {
                         fix: "Turn on Header Row (table.look {headerRow: true}) and repeat it with table.repeatHeader",
                     });
                 }
-                let plain = t.props.style.as_deref().is_none_or(|s| s == "TableNormal") && t.props.borders.is_none();
+                // Fonts and sizes inside the cells count like those of the body.
+                let top = Path::top(i);
+                for p in t.rows.iter().flat_map(|r| r.cells.iter()).flat_map(|c| c.blocks.iter()).filter_map(|b| b.as_para()) {
+                    scan_runs(doc, &top, p, &mut fonts, &mut tiny);
+                }
+                // Shading or lines set by hand on the cells are a design too.
+                let by_hand = t.rows.iter().flat_map(|r| r.cells.iter()).any(|c| c.props.shading.is_some() || c.props.borders.is_some());
+                let plain = t.props.style.as_deref().is_none_or(|s| s == "TableNormal") && t.props.borders.is_none() && !by_hand;
                 if plain && t.rows.len() >= 2 {
                     out.push(Finding {
                         at: Some(i),
@@ -355,6 +362,16 @@ mod tests {
         let r = rules(&mut s);
         assert!(r.contains(&"tableHeader".to_string()), "{r:?}");
         assert_eq!(s.undo_depth(), before);
+    }
+
+    #[test]
+    fn tiny_text_inside_a_table_cell_is_found() {
+        let mut s = Session::new(letra_doc::Document::new());
+        para(&mut s, "Title", "Plan");
+        run(&mut s, "insert.spreadsheet", json!({"values": [["a", "b"], ["1", "2"]], "style": "GridTable1Light"}));
+        run(&mut s, "select.all", json!({}));
+        run(&mut s, "format.size", json!({"size": 5}));
+        assert!(rules(&mut s).contains(&"tinyText".to_string()));
     }
 
     #[test]

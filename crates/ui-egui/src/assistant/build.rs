@@ -250,9 +250,24 @@ impl LetraHost<'_> {
         self.app.execute(id, params).map_err(|e| format!("{id}: {e}"))
     }
 
+    /// The caret goes to the end of the BODY: `caret.docEnd` ends the story the caret is in, so a
+    /// caret the person left in a header or a footnote is first brought back into the body.
+    fn body_end(&mut self) -> Result<(), String> {
+        let inspected = self.cmd("document.inspect", json!({}))?;
+        let first = inspected
+            .get("blocks")
+            .and_then(Value::as_array)
+            .and_then(|b| b.iter().position(|x| x.get("type").and_then(Value::as_str) == Some("paragraph")));
+        if let Some(i) = first {
+            let at = json!({"story": "body", "path": [i], "off": 0});
+            self.cmd("select.range", json!({"anchor": at, "focus": at}))?;
+        }
+        self.cmd("caret.docEnd", json!({})).map(drop)
+    }
+
     /// The caret goes to a fresh empty paragraph at the end of the body, where the builder writes.
     fn at_end(&mut self) -> Result<(), String> {
-        self.cmd("caret.docEnd", json!({}))?;
+        self.body_end()?;
         let inspected = self.cmd("document.inspect", json!({"text": true}))?;
         let last_is_empty = inspected
             .get("blocks")
@@ -441,7 +456,7 @@ impl LetraHost<'_> {
                 self.cmd("format.bold", json!({"value": true}))?;
             }
         }
-        self.cmd("caret.docEnd", json!({}))?;
+        self.body_end()?;
         Ok(())
     }
 
@@ -664,7 +679,7 @@ impl LetraHost<'_> {
             all.last().is_some_and(|b| b.get("type").and_then(Value::as_str) == Some("paragraph") && b.get("len").and_then(Value::as_u64) == Some(0));
         let after_table = n >= 2 && all.get(n - 2).is_some_and(|b| b.get("type").and_then(Value::as_str) == Some("table"));
         if trailing_empty && n >= 2 && !after_table {
-            self.cmd("caret.docEnd", json!({}))?;
+            self.body_end()?;
             self.cmd("text.backspace", json!({}))?;
         }
         self.header_and_footer(input)?;
@@ -754,17 +769,23 @@ impl LetraHost<'_> {
                 self.cmd(&format!("format.{key}"), json!({"value": v}))?;
             }
         }
-        match input.get("list").and_then(Value::as_str) {
-            Some("bullets") => {
-                self.cmd("para.bullets", json!({"kind": "bullet"}))?;
+        // `para.bullets` and `para.numbering` toggle, so a paragraph that is already in a list
+        // would lose it: each one is changed only when it needs to be, one paragraph at a time.
+        if let Some(kind) = input.get("list").and_then(Value::as_str) {
+            let now = self.cmd("document.inspect", json!({"text": false}))?;
+            let blocks = now.get("blocks").and_then(Value::as_array).cloned().unwrap_or_default();
+            for i in from..=to {
+                let in_list = blocks.get(i).is_some_and(|b| b.get("list").is_some());
+                let (id, params) = match (kind, in_list) {
+                    ("bullets", false) => ("para.bullets", json!({"kind": "bullet"})),
+                    ("numbered", false) => ("para.numbering", json!({"kind": "numbered"})),
+                    ("none", true) => ("para.bullets", json!({"off": true})),
+                    _ => continue,
+                };
+                let len = blocks.get(i).and_then(|b| b.get("len")).and_then(Value::as_u64).unwrap_or(0) as usize;
+                self.cmd("select.range", json!({"anchor": pos(i, 0), "focus": pos(i, len)}))?;
+                self.cmd(id, params)?;
             }
-            Some("numbered") => {
-                self.cmd("para.numbering", json!({"kind": "numbered"}))?;
-            }
-            Some("none") => {
-                self.cmd("para.bullets", json!({"off": true}))?;
-            }
-            _ => {}
         }
         self.cmd("select.collapse", json!({}))?;
         Ok(json!({"styled": to - from + 1, "from": from, "to": to}))
