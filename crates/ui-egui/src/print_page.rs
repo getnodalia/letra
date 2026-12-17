@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Weak};
 
-use egui::{Rect, Sense, Stroke, TextureHandle, Ui, pos2, vec2};
+use egui::{Rect, Sense, TextureHandle, Ui, pos2, vec2};
 use letra_layout::DocLayout;
 use serde_json::{Value, json};
 
@@ -272,10 +272,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 } else {
                     ui.label(tl!("Save a copy in another format. Printing goes through a PDF you can print from any viewer."));
                 }
-                if ui
-                    .add(egui::Button::new(egui::RichText::new(tl!("Save these pages as PDF…")).font(medium(13.5))).min_size(vec2(320.0, 34.0)))
-                    .clicked()
-                {
+                if crate::backstage::quiet(ui, "file-text", tl!("Save these pages as PDF…")).clicked() {
                     app.print_pdf_dialog();
                 }
                 ui.add_space(6.0);
@@ -435,6 +432,10 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>) {
     let size = vec2(pw * scale, ph * scale);
     // Navigate the imposed sheet views rather than the logical document pages.
     let label = crate::i18n::fmt(tl!("Sheet {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
+    // The stage the sheet stands on, as in every office app's Print page: a sunken, rounded
+    // ground that sets the white paper off without an outline around it.
+    let stage = Rect::from_min_size(ui.cursor().min, pane);
+    ui.painter().rect_filled(stage, 14.0, nodalia_theme::for_egui::color(crate::backstage::look(ui).palette.surface_sunken));
     egui::ScrollArea::both().id_salt("print_preview").auto_shrink(false).max_width(pane.x).max_height(pane.y).show(ui, |ui| {
         let room = vec2((size.x + 2.0 * PREVIEW_MARGIN).max(ui.available_width()), (size.y + 2.0 * PREVIEW_MARGIN).max(ui.available_height()));
         let (area, _) = ui.allocate_exact_size(room, Sense::hover());
@@ -442,7 +443,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>) {
         let resp = ui.interact(r, ui.scope_id().with("print_preview_page"), Sense::hover());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
         ui.painter().rect_filled(r.translate(vec2(2.0, 3.0)), 0.0, t.page_shadow);
-        ui.painter().rect(r, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        ui.painter().rect_filled(r, 0.0, egui::Color32::WHITE);
         for (cache_slot, slot) in sheet.slots.iter().enumerate() {
             let Some(pg) = lay.pages.get(slot.page) else { continue };
             let k = (slot.width / pg.w).min(slot.height / pg.h);
@@ -559,17 +560,21 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
         ui.label(egui::RichText::new(&app.export_error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);
     }
-    for &(label, ext) in EXPORT_FORMATS {
-        if ui.add(egui::Button::new(egui::RichText::new(tl!(label)).font(medium(13.5))).min_size(vec2(320.0, 34.0))).clicked() {
-            app.export_dialog(ext);
+    // One filled button a format, wrapping to the width: thirteen full-width rows were a list
+    // to read; these are a set to pick from.
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        for &(label, ext) in EXPORT_FORMATS {
+            if crate::backstage::quiet(ui, "", tl!(label)).clicked() {
+                app.export_dialog(ext);
+            }
         }
-        ui.add_space(4.0);
-    }
+    });
     // Linux and the BSDs (#3535): Letra's own browser when the system dialog doesn't appear.
     #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
     {
         ui.add_space(8.0);
-        if ui.add(egui::Button::new(egui::RichText::new(tl!("Browse in Letra…")).font(medium(13.5))).min_size(vec2(320.0, 34.0))).clicked() {
+        if crate::backstage::quiet(ui, "folder", tl!("Browse in Letra…")).clicked() {
             let _ = app.run("ui.fileBrowser", json!({"purpose": "export"}));
         }
     }
