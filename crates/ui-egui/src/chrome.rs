@@ -36,8 +36,8 @@ fn qat_button(ui: &mut Ui, app: &mut WordApp, icon: &str, tip: &str, id: &str, e
     if resp.hovered() && enabled {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
-    let c = if enabled { t.icon } else { t.text_disabled };
-    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
+    let c = if enabled { t.text_dim } else { t.text_disabled };
+    icons::paint_plain(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c);
     let sc = crate::widgets::shortcut_text(app, id);
     let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
@@ -57,7 +57,7 @@ fn home_button(ui: &mut Ui, app: &mut WordApp) {
     if resp.hovered() || on {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "homeFolder", t.icon, t.accent);
+    icons::paint_plain(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "homeFolder", t.text_dim);
     let resp = resp.on_hover_text(tl!("Home"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Home")));
     if resp.clicked() {
@@ -115,7 +115,7 @@ fn quick_access(ui: &mut Ui, app: &mut WordApp) {
     if resp.hovered() {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "more", t.icon, t.accent);
+    icons::paint_plain(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "more", t.text_dim);
     let resp = resp.on_hover_text(tl!("Customize Quick Access Toolbar"));
     crate::rtl::menu(&resp).show(|ui| {
         ui.set_min_width(220.0);
