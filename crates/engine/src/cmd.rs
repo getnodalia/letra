@@ -10,6 +10,7 @@ pub mod column;
 pub mod connectors;
 pub mod controls;
 pub mod design;
+pub mod design_review;
 pub mod draw;
 pub mod edit;
 pub mod equation;
@@ -90,6 +91,7 @@ pub fn registry() -> Registry {
     v.extend(options::specs());
     v.extend(packs::specs());
     v.extend(design::specs());
+    v.extend(design_review::specs());
     v.extend(references::specs());
     v.extend(academic::specs());
     v.extend(fields::specs());
