@@ -241,8 +241,8 @@ fn split_button(
         let sw = if on { sw } else { t.text_disabled };
         let left = crate::rtl::lead_left(rtl, r, 4.0, 16.0);
         let bar = Rect::from_min_max(pos2(left, r.max.y - 5.0), pos2(left + 16.0, r.max.y - 2.0));
-        ui.painter().rect_filled(bar, 0.0, sw);
-        ui.painter().rect_stroke(bar, 0.0, Stroke::new(0.5, t.border), egui::StrokeKind::Inside);
+        // Edged when the colour is close to the ribbon's, so a dark fill still shows on dark.
+        nodalia_theme::office_chrome::paint_color_bar(ui.painter(), bar, sw, t.ribbon);
     }
     if let Some(g) = label {
         let y = r.center().y - g.size().y / 2.0;

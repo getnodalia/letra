@@ -435,7 +435,7 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                 paint_ndl_enabled(p, glyph, ndl, c, enabled);
                 let y0 = r.min.y + r.height() * 0.825;
                 let bar = Rect::from_min_max(pos2(r.min.x + r.width() * 0.1, y0), pos2(r.max.x - r.width() * 0.1, y0 + r.height() * 0.125));
-                p.rect_filled(bar, 0.0, colour);
+                nodalia_theme::office_chrome::paint_color_bar(p, bar, colour, crate::theme::Tokens::get(p.ctx()).ribbon);
             }
             None => {
                 paint_ndl_enabled(p, r, ndl, c, enabled);
