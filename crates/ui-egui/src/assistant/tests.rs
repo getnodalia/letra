@@ -30,10 +30,10 @@ fn the_tools_are_named_once_and_only_readers_run_unasked() {
         assert_eq!(t.schema["type"], "object", "{}", t.name);
         assert!(!t.description.is_empty(), "{}", t.name);
     }
-    for edit in ["type_text", "insert_table", "run_command", "set_document_text"] {
+    for edit in ["type_text", "insert_table", "run_command", "set_document_text", "build_document", "set_design", "style_blocks", "run_commands"] {
         assert!(tools.iter().any(|t| t.name == edit && !t.read_only), "{edit} must wait for the person");
     }
-    for read in ["read_blocks", "get_selection", "get_paragraph", "list_commands", "select_text"] {
+    for read in ["read_blocks", "get_selection", "get_paragraph", "list_commands", "select_text", "review_document"] {
         assert!(tools.iter().any(|t| t.name == read && t.read_only), "{read} is a reader");
     }
 }
@@ -270,4 +270,179 @@ fn the_chat_is_open_per_document() {
     a.run("ui.assistant", json!({"open": true})).unwrap();
     a.run("ui.assistant", json!({"open": false})).unwrap();
     assert!(a.assistant_open_docs.contains(&first), "closing it here leaves the first document's chat open");
+}
+
+fn blocks_of(a: &mut WordApp) -> Vec<Value> {
+    let r = a.execute("document.inspect", json!({})).unwrap();
+    r["blocks"].as_array().cloned().unwrap_or_default()
+}
+
+fn proposal() -> Value {
+    json!({
+        "design": {"theme": "Studio", "styleSet": "lines", "spacing": "open", "bodySize": 11.5},
+        "pageNumbers": true,
+        "footer": "Proposal",
+        "blocks": [
+            {"type": "title", "text": "Website redesign"},
+            {"type": "subtitle", "text": "A proposal for Acme"},
+            {"type": "heading", "level": 1, "text": "Summary"},
+            {"type": "paragraph", "text": "We will rebuild the site in **six weeks**, with a *clear* path to launch."},
+            {"type": "callout", "title": "Outcome", "text": "Faster pages and a simpler checkout."},
+            {"type": "heading", "level": 1, "text": "Scope"},
+            {"type": "bullets", "items": ["Research", "Design", "Build"]},
+            {"type": "numbered", "items": ["Kick-off", "Review", "Launch"]},
+            {"type": "heading", "level": 1, "text": "Budget"},
+            {"type": "table", "values": [["Phase", "Weeks", "Cost"], ["Research", 1, "4,000"], ["Design", 2, "9,500"], ["Total", 6, "31,500"]], "totalRow": true},
+            {"type": "quote", "text": "Design is how it works.", "by": "A client"},
+        ]
+    })
+}
+
+/// A whole document in one call comes out with real styles, a list, a styled table and passes
+/// the design check.
+#[test]
+fn build_document_writes_a_finished_document() {
+    let mut a = app();
+    let mut h = host(&mut a);
+    let r = h.call("build_document", &proposal()).unwrap();
+    assert!(r["blocks"].as_u64().unwrap() >= 10, "{r}");
+    let blocks = blocks_of(&mut a);
+    let styles: Vec<&str> = blocks.iter().filter_map(|b| b["style"].as_str()).collect();
+    for want in ["Title", "Subtitle", "Heading1", "ListParagraph", "Quote"] {
+        assert!(styles.contains(&want), "{want} in {styles:?}");
+    }
+    let table = blocks.iter().find(|b| b["type"] == "table").expect("a table");
+    assert_eq!(table["cells"][3][0], "Total");
+    let review = host(&mut a).call("review_document", &json!({})).unwrap();
+    assert_eq!(review["clean"], json!(true), "{review}");
+}
+
+/// The emphasis markers become formatting, not stray asterisks.
+#[test]
+fn emphasis_markers_become_bold_and_italic() {
+    let mut a = app();
+    host(&mut a).call("build_document", &json!({"blocks": [{"type": "paragraph", "text": "A **bold** and *slanted* word"}]})).unwrap();
+    let text = text_of(&mut a);
+    assert_eq!(text.trim(), "A bold and slanted word");
+    let p = a.execute("document.paragraph", json!({"path": [0]})).unwrap();
+    let runs = p["paragraph"]["runs"].to_string();
+    assert!(runs.contains("\"bold\":true") && runs.contains("\"italic\":true"), "{runs}");
+}
+
+/// A tool call is one undo step, whatever it did inside.
+#[test]
+fn a_build_is_one_undo_step() {
+    let mut a = app();
+    let mut h = host(&mut a);
+    let start = h.undo_depth();
+    h.call("build_document", &proposal()).unwrap();
+    assert_eq!(h.undo_depth() - start, 1);
+    h.undo(1).unwrap();
+    assert_eq!(text_of(&mut a), "");
+}
+
+/// A call that fails halfway leaves the document as it was.
+#[test]
+fn a_failed_build_changes_nothing() {
+    let mut a = app();
+    let mut h = host(&mut a);
+    h.call("type_text", &json!({"text": "Mine"})).unwrap();
+    let depth = h.undo_depth();
+    let before = text_of(&mut a);
+    let bad = json!({"blocks": [{"type": "heading", "text": "Fine"}, {"type": "table", "values": []}]});
+    let e = host(&mut a).call("build_document", &bad).unwrap_err();
+    assert!(e.contains("block 1"), "{e}");
+    assert_eq!(text_of(&mut a), before);
+    assert_eq!(host(&mut a).undo_depth(), depth);
+    let e = host(&mut a).call("build_document", &json!({"blocks": [{"type": "nonsense"}]})).unwrap_err();
+    assert!(e.contains("unknown block type"), "{e}");
+}
+
+#[test]
+fn style_blocks_restyles_what_exists() {
+    let mut a = app();
+    host(&mut a).call("type_text", &json!({"text": "Heading text\nBody text", "paragraphs": true})).unwrap();
+    let r = host(&mut a).call("style_blocks", &json!({"from": 0, "style": "Heading1", "align": "center"})).unwrap();
+    assert_eq!(r["styled"], 1);
+    let blocks = blocks_of(&mut a);
+    assert_eq!(blocks[0]["style"], "Heading1");
+    assert_eq!(blocks[1]["style"], "Normal");
+    let e = host(&mut a).call("style_blocks", &json!({"from": 9})).unwrap_err();
+    assert!(e.contains("no block 9"), "{e}");
+}
+
+#[test]
+fn run_commands_is_a_batch_that_is_all_or_nothing() {
+    let mut a = app();
+    let mut h = host(&mut a);
+    let start = h.undo_depth();
+    let ok = json!({"commands": [{"command": "text.insert", "params": {"text": "x"}}, {"command": "format.bold"}]});
+    h.call("run_commands", &ok).unwrap();
+    assert_eq!(h.undo_depth() - start, 1);
+    let bad = json!({"commands": [{"command": "text.insert", "params": {"text": "y"}}, {"command": "file.save"}]});
+    let e = h.call("run_commands", &bad).unwrap_err();
+    assert!(e.contains("not available"), "{e}");
+    assert_eq!(text_of(&mut a), "x");
+}
+
+/// After edits the host hands the model what is wrong with the look, and says nothing when the
+/// document reads as finished.
+#[test]
+fn the_automatic_check_names_what_looks_unfinished() {
+    let mut a = app();
+    let mut h = host(&mut a);
+    h.call("type_text", &json!({"text": "Intro\n\n\n\nSecond", "paragraphs": true})).unwrap();
+    let message = host(&mut a).review().expect("a message");
+    assert!(message.contains("empty paragraphs"), "{message}");
+    let mut clean = app();
+    host(&mut clean).call("build_document", &proposal()).unwrap();
+    assert!(host(&mut clean).review().is_none());
+}
+
+#[test]
+fn set_design_changes_the_styles() {
+    let mut a = app();
+    let r = host(&mut a).call("set_design", &json!({"theme": "Studio", "accent": "8C2F39", "bodySize": 12})).unwrap();
+    assert!(r["applied"].as_array().unwrap().len() >= 3, "{r}");
+    let e = host(&mut a).call("set_design", &json!({"theme": "Nope"})).unwrap_err();
+    assert!(e.contains("design.theme"), "{e}");
+}
+
+/// Writes a showcase document and its pages from tool calls alone; run with
+/// `LETRA_SHOWCASE_DIR=/some/dir cargo test -p letra-ui-egui showcase -- --ignored`.
+#[test]
+#[ignore = "writes files; needs LETRA_SHOWCASE_DIR"]
+fn showcase_document_is_built_from_tool_calls() {
+    let Ok(dir) = std::env::var("LETRA_SHOWCASE_DIR") else { return };
+    let dir = std::path::PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app();
+    let report = json!({
+        "design": {"theme": "Craft", "styleSet": "lines", "spacing": "open", "bodySize": 11, "lineSpacing": 1.3},
+        "page": {"margins": "moderate"},
+        "header": "Helio Energy · Annual review",
+        "pageNumbers": true,
+        "blocks": [
+            {"type": "cover", "title": "Annual review 2026", "subtitle": "Helio Energy: solar installations in Spain", "author": "Management team"},
+            {"type": "toc", "title": "Contents", "levels": 2},
+            {"type": "pageBreak"},
+            {"type": "heading", "level": 1, "text": "Summary"},
+            {"type": "paragraph", "size": 13, "text": "**2026 was the year Helio crossed 10,000 installations.** Revenue grew 38 % while the cost of an installation fell 11 %, and customer satisfaction reached its highest level."},
+            {"type": "callout", "title": "Headline", "text": "Revenue of 48.2 M€, up 38 % on 2025, with a margin of 14.6 %."},
+            {"type": "heading", "level": 1, "text": "Results"},
+            {"type": "heading", "level": 2, "text": "Revenue by region"},
+            {"type": "table", "values": [["Region", "Installations", "Revenue (M€)", "Growth"], ["Andalucía", "3,420", "16.4", "+41 %"], ["Cataluña", "2,150", "10.8", "+33 %"], ["Madrid", "1,980", "9.7", "+36 %"], ["Valencia", "1,760", "8.2", "+44 %"], ["Resto", "880", "3.1", "+22 %"], ["Total", "10,190", "48.2", "+38 %"]], "totalRow": true},
+            {"type": "caption", "text": "Table 1. Installations and revenue by region, 2026."},
+            {"type": "heading", "level": 2, "text": "What drove the year"},
+            {"type": "bullets", "items": ["**Residential demand:** the new subsidy cut the payback to 5.5 years.", "**Industrial rooftops:** 14 projects above 500 kW.", "**Installation time:** from 3.1 to 2.2 days per site."]},
+            {"type": "quote", "text": "We did not sell panels; we sold bills that get smaller every month.", "by": "Head of Sales"},
+            {"type": "heading", "level": 1, "text": "Plan for 2027"},
+            {"type": "numbered", "items": ["Open two regional hubs, in Aragón and Galicia.", "Launch the maintenance subscription for existing customers.", "Cut installation time below two days."]},
+            {"type": "paragraph", "text": "The plan needs an investment of **6.5 M€**, financed from operating cash flow."},
+        ]
+    });
+    host(&mut a).call("build_document", &report).unwrap();
+    let review = host(&mut a).call("review_document", &json!({})).unwrap();
+    std::fs::write(dir.join("review.json"), serde_json::to_string_pretty(&review).unwrap()).unwrap();
+    a.execute("file.saveAs", json!({"path": dir.join("annual-review.docx").to_string_lossy()})).unwrap();
 }

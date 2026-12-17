@@ -10,7 +10,7 @@
 //!
 //! The person's own messages are the only instructions. The document is data, and every change
 //! waits for Apply unless they chose to let the assistant work as it goes (Preferences ›
-//! Agents). A whole turn undoes in one click.
+//! Agents). A whole turn undoes in one click, and each tool call is a single undo step.
 
 use std::sync::Arc;
 
@@ -20,6 +20,8 @@ use nodalia_theme::office::Look;
 use serde_json::{Value, json};
 
 use crate::WordApp;
+
+mod build;
 
 /// Characters of a block's text the snapshot keeps once the document is long.
 const LONG_BLOCK: usize = 200;
@@ -53,7 +55,7 @@ impl WordApp {
     pub(crate) fn assistant_mut(&mut self) -> Option<&mut Assistant> {
         if self.assistant.is_none() {
             let ctx = self.ctx.clone()?;
-            self.assistant = Some(Assistant::new(Arc::new(move || ctx.request_repaint())));
+            self.assistant = Some(Assistant::for_app("letra", Arc::new(move || ctx.request_repaint())));
         }
         self.assistant.as_mut()
     }
@@ -155,7 +157,7 @@ pub fn panel(app: &mut WordApp, ui: &mut Ui) {
 pub fn preferences(app: &mut WordApp, ui: &mut Ui) {
     let look = look(crate::theme::Tokens::get(ui.ctx()).dark);
     if let Some(a) = app.assistant_mut() {
-        nodalia_assistant::ui::preferences(ui, &look, a);
+        nodalia_assistant::ui::preferences_for(ui, &look, a, "Letra");
     }
 }
 
@@ -166,7 +168,7 @@ pub(crate) struct LetraHost<'a> {
 }
 
 fn tool(name: &str, description: &str, schema: Value, read_only: bool) -> ToolSpec {
-    ToolSpec { name: name.into(), description: description.into(), schema, read_only }
+    ToolSpec { name: name.into(), description: description.into(), schema, read_only, visual: false }
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -203,6 +205,55 @@ impl LetraHost<'_> {
     fn edit(&mut self, command: &str, params: Value) -> Result<Value, String> {
         self.app.session.close_typing();
         self.run(command, params)
+    }
+
+    /// Runs one tool; `call` makes it one undo step.
+    fn dispatch(&mut self, tool: &str, input: &Value) -> Result<Value, String> {
+        match tool {
+            "read_blocks" => self.read_blocks(input),
+            "get_selection" => self.run("document.selection", json!({})),
+            "get_paragraph" => {
+                let index = input.get("index").and_then(Value::as_u64).ok_or("`index` is missing; it must be a block index")?;
+                self.run("document.paragraph", json!({"path": [index]}))
+            }
+            "list_commands" => Ok(self.list_commands(input.get("query").and_then(Value::as_str).unwrap_or(""))),
+            "select_text" => {
+                let occurrence = input.get("occurrence").and_then(Value::as_u64).unwrap_or(1);
+                self.run("select.text", json!({"text": str_arg(input, "text")?, "occurrence": occurrence}))
+            }
+            "type_text" => {
+                let paragraphs = input.get("paragraphs").and_then(Value::as_bool).unwrap_or(false);
+                let mut params = json!({"text": str_arg(input, "text")?, "raw": true});
+                if paragraphs {
+                    params["paragraphs"] = json!(true);
+                }
+                self.edit("text.insert", params)
+            }
+            "insert_table" => {
+                let mut params = json!({"values": input.get("values").cloned().ok_or("`values` is missing; give an array of rows")?});
+                for key in ["header", "style"] {
+                    if let Some(v) = input.get(key) {
+                        params[key] = v.clone();
+                    }
+                }
+                self.edit("insert.spreadsheet", params)
+            }
+            "run_command" => {
+                let command = str_arg(input, "command")?;
+                if forbidden(command) {
+                    return Err(format!("`{command}` is not available to the assistant: files, windows and printing are the person's to handle"));
+                }
+                let params = input.get("params").cloned().unwrap_or_else(|| json!({}));
+                self.edit(command, params)
+            }
+            "set_document_text" => self.edit("document.setText", json!({"text": str_arg(input, "text")?})),
+            "build_document" => self.build_document(input),
+            "set_design" => self.apply_design(input).map(|done| json!({"applied": done})),
+            "style_blocks" => self.style_blocks(input),
+            "run_commands" => self.run_commands(input),
+            "review_document" => self.review_document(),
+            other => Err(format!("there is no tool called `{other}`")),
+        }
     }
 
     fn list_commands(&mut self, query: &str) -> Value {
@@ -297,15 +348,17 @@ fn snapshot(inspected: &Value) -> Value {
     out
 }
 
-const GUIDE: &str = "Letra is a word processor. The body of a document is a list of blocks, each a paragraph (with a style such as Normal, Title or Heading 1) or a table; headers, footers and footnotes are separate parts.\n\
-\n\
-The snapshot lists the blocks with their index and text, plus the selection. Where the person is working is the selection: with nothing selected it is the caret. type_text puts text at the caret and replaces a selection.\n\
-\n\
-To change something that already exists, select it first with select_text (exact text, and which occurrence), then type_text to replace it, or run_command for formatting such as format.bold. To add paragraphs use type_text with paragraphs=true, one line per paragraph. Use insert_table for tables, filled in one call.\n\
-\n\
-Letra has hundreds of commands, one for each button on the ribbon. Look one up with list_commands (search by what it does, like \"bold\", \"margin\", \"footnote\") and read its params before running it with run_command. Prefer small edits to replacing the whole document with set_document_text, which loses all formatting.\n\
-\n\
-If the document tracks changes, your edits are recorded as the person's own, so they can review them. You cannot open, save, close or print files.";
+const GUIDE: &str = concat!(
+    "Letra is a word processor. The body of a document is a list of blocks, each a paragraph (with a style such as Normal, Title or Heading 1) or a table; headers, footers and footnotes are separate parts.\n\n",
+    "DO THE WHOLE JOB. The person asks for an outcome (\"a proposal for…\", \"make this look professional\"), not for steps. Do not ask what they want when you can decide: pick a design, write real content, build it, check it, fix what the check names, and answer with what you made. Never stop at a bare minimum: a finished document has a title, real headings, short paragraphs, lists where there are lists, tables for data, and consistent spacing.\n\n",
+    "WORKFLOW. 1) Read the snapshot (and read_blocks for the parts it shortened). 2) For a new document or a big rewrite call build_document with every block in one go; for changes to what exists use select_text and type_text, style_blocks, run_command or run_commands. 3) Call review_document and fix every finding. 4) Answer in two or three sentences: what you made and the choices you took.\n\n",
+    "STRUCTURE. Start with a Title (and a Subtitle or a cover page for a report or a proposal). Use Heading 1 for the main sections and Heading 2 under them; never skip a level and never make a heading by bolding Normal text. Keep paragraphs to three or four lines and put the point first. A long document gets a table of contents (a toc block with its own `title`, never a Heading 1 of its own) after the cover and page numbers (pageNumbers). Put data in tables with a header row, lists in bullets or numbered blocks, and key messages in a callout or a quote.\n\n",
+    "DESIGN. Choose a look with set_design or build_document's design argument: a theme (Craft is a clean blue; Studio a classical serif; Gallery a bold black and red; Atelier plum; Darkroom teal; Sketchbook green), a style set (lines and shaded give headings a rule; centered and title suit covers and letters), spacing (open or relaxed for reading) and an accent colour if the person has a brand. Use one theme for the whole document. Body size 10.5 to 12 points, line spacing 1.15 to 1.5. Do not type spacing with empty paragraphs or spaces and never set fonts by hand paragraph by paragraph: change the style instead.\n\n",
+    "WRITING. Write the actual content for the topic, specific and concrete, in the person's language, with figures and names they gave you. No lorem ipsum, no placeholders, no \"insert here\". If a fact is unknown, say so in the text or leave it out; do not invent numbers.\n\n",
+    "EDITING. Where the person is working is the selection: with nothing selected it is the caret. select_text picks exact text (and which occurrence); type_text replaces the selection. Prefer small edits to replacing everything with set_document_text, which loses all formatting. When asked to improve how a document looks, restyle with style_blocks and set_design rather than retyping it.\n\n",
+    "Letra has hundreds of commands, one for each button on the ribbon. Look one up with list_commands (search by what it does, like \"margin\", \"footnote\", \"watermark\") and read its params before running it with run_command.\n\n",
+    "If the document tracks changes, your edits are recorded as the person's own, so they can review them. You cannot open, save, close or print files."
+);
 
 impl Host for LetraHost<'_> {
     fn app_name(&self) -> &str {
@@ -322,7 +375,7 @@ impl Host for LetraHost<'_> {
     }
 
     fn tools(&self) -> Vec<ToolSpec> {
-        vec![
+        let mut tools = vec![
             tool(
                 "read_blocks",
                 "Read blocks of the body in full: paragraphs with their style and text, tables with their cells. Use it when the snapshot was shortened or to read a part again.",
@@ -408,50 +461,27 @@ impl Host for LetraHost<'_> {
                 object(json!({"text": text("The new text")}), &["text"]),
                 false,
             ),
-        ]
+        ];
+        tools.extend(build::tools());
+        tools
     }
 
     fn call(&mut self, tool: &str, input: &Value) -> Result<Value, String> {
-        match tool {
-            "read_blocks" => self.read_blocks(input),
-            "get_selection" => self.run("document.selection", json!({})),
-            "get_paragraph" => {
-                let index = input.get("index").and_then(Value::as_u64).ok_or("`index` is missing; it must be a block index")?;
-                self.run("document.paragraph", json!({"path": [index]}))
-            }
-            "list_commands" => Ok(self.list_commands(input.get("query").and_then(Value::as_str).unwrap_or(""))),
-            "select_text" => {
-                let occurrence = input.get("occurrence").and_then(Value::as_u64).unwrap_or(1);
-                self.run("select.text", json!({"text": str_arg(input, "text")?, "occurrence": occurrence}))
-            }
-            "type_text" => {
-                let paragraphs = input.get("paragraphs").and_then(Value::as_bool).unwrap_or(false);
-                let mut params = json!({"text": str_arg(input, "text")?, "raw": true});
-                if paragraphs {
-                    params["paragraphs"] = json!(true);
-                }
-                self.edit("text.insert", params)
-            }
-            "insert_table" => {
-                let mut params = json!({"values": input.get("values").cloned().ok_or("`values` is missing; give an array of rows")?});
-                for key in ["header", "style"] {
-                    if let Some(v) = input.get(key) {
-                        params[key] = v.clone();
-                    }
-                }
-                self.edit("insert.spreadsheet", params)
-            }
-            "run_command" => {
-                let command = str_arg(input, "command")?;
-                if forbidden(command) {
-                    return Err(format!("`{command}` is not available to the assistant: files, windows and printing are the person's to handle"));
-                }
-                let params = input.get("params").cloned().unwrap_or_else(|| json!({}));
-                self.edit(command, params)
-            }
-            "set_document_text" => self.edit("document.setText", json!({"text": str_arg(input, "text")?})),
-            other => Err(format!("there is no tool called `{other}`")),
+        // One tool call is one undo step, and a call that fails leaves the document as it was.
+        let mark = self.app.session.undo_mark();
+        let depth = self.app.session.undo_depth();
+        let result = self.dispatch(tool, input);
+        let made = self.app.session.undo_depth().saturating_sub(depth);
+        match &result {
+            Ok(_) if made > 1 => self.app.session.merge_undo_since(mark),
+            Err(_) if made > 0 => drop(self.app.session.undo_steps(made)),
+            _ => {}
         }
+        result
+    }
+
+    fn review(&mut self) -> Option<String> {
+        self.review_lines()
     }
 
     fn describe(&self, tool: &str, input: &Value) -> Option<String> {
@@ -484,6 +514,23 @@ impl Host for LetraHost<'_> {
                     (false, false) => format!("Run {name} {params}"),
                 }
             }
+            "build_document" => {
+                let n = input.get("blocks").and_then(Value::as_array).map_or(0, Vec::len);
+                if es { format!("Escribir el documento ({n} bloques)") } else { format!("Write the document ({n} blocks)") }
+            }
+            "set_design" => {
+                let t = arg("theme").or_else(|| arg("styleSet")).unwrap_or_default();
+                if es { format!("Cambiar el diseño {t}") } else { format!("Change the design {t}") }
+            }
+            "style_blocks" => {
+                let from = input.get("from").and_then(Value::as_u64)?;
+                let to = input.get("to").and_then(Value::as_u64).unwrap_or(from);
+                if es { format!("Dar estilo a los bloques {from}–{to}") } else { format!("Restyle blocks {from}–{to}") }
+            }
+            "run_commands" => {
+                let n = input.get("commands").and_then(Value::as_array).map_or(0, Vec::len);
+                if es { format!("Ejecutar {n} comandos") } else { format!("Run {n} commands") }
+            }
             "set_document_text" => {
                 if es {
                     "Reemplazar todo el texto del documento".into()
@@ -501,14 +548,14 @@ impl Host for LetraHost<'_> {
                 "Resume este documento en cinco puntos",
                 "Corrige la ortografía y la gramática",
                 "Reescribe el texto seleccionado con un tono más formal",
-                "Dale formato de informe con títulos y una tabla de contenido",
+                "Crea una propuesta comercial de cuatro páginas, con portada, tablas y buen diseño",
             ]
         } else {
             [
                 "Summarise this document in five points",
                 "Fix the spelling and grammar",
                 "Rewrite the selected text in a more formal tone",
-                "Format this as a report with headings and a table of contents",
+                "Write a four-page business proposal with a cover, tables and a polished design",
             ]
         };
         s.iter().map(|s| (*s).to_string()).collect()
