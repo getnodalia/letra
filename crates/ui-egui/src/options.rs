@@ -155,7 +155,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     ui.label(RichText::new(tl!("Preferences")).font(crate::theme::regular(28.0)));
     ui.add_space(18.0);
-    let look = crate::assistant::look(t.dark);
+    let look = office_look(t.dark);
     let shown = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
     app.options_scroll = false;
     let panes: Vec<nodalia_theme::office_prefs::Pane> =
@@ -173,6 +173,12 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
     if let Some(id) = picked {
         app.ui.options_pane = id;
     }
+}
+
+/// The look the shared Preferences pieces draw with: Letra's palette and its semibold family.
+fn office_look(dark: bool) -> nodalia_theme::office::Look {
+    let mode = if dark { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light };
+    nodalia_theme::office::Look::new(crate::theme::palette(mode)).with_bold(crate::theme::semibold(1.0).family)
 }
 
 /// Draws one pane's settings.
@@ -743,7 +749,7 @@ fn agents(app: &mut WordApp, ui: &mut Ui) {
 fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Appearance;
     let t = Tokens::get(ui.ctx());
-    let look = crate::assistant::look(t.dark);
+    let look = office_look(t.dark);
     let current = app.ui.theme.code();
     let labels = [tl!(Appearance::ALL[0].label()), tl!(Appearance::ALL[1].label()), tl!(Appearance::ALL[2].label())];
     let items: Vec<(&str, &str, &str)> =
