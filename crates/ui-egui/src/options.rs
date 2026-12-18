@@ -228,6 +228,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     crate::rtl::grid(ui, egui::Grid::new("options_general").num_columns(2).spacing(vec2(24.0, 8.0)), |ui| {
         theme_picker(app, ui);
         window_controls_picker(app, ui);
+        paper_color_picker(app, ui);
         language_picker(app, ui);
         interface_size_picker(app, ui);
     });
@@ -236,21 +237,6 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
         ui,
         "Makes the ribbon, menus and dialogs larger or smaller. Auto follows your system's display scaling; 100% is one screen pixel per point. Document zoom is separate.",
     );
-    ui.horizontal(|ui| {
-        use letra_engine::cmd::view::PaperColor;
-        let label = ui.label(tl!("Screen paper color:"));
-        let selected = app.session.prefs.paper_color;
-        let combo = nodalia_ui::ComboBox::from_id_salt("screen_paper_color").selected_text(tl!(selected.label())).width(220.0).show_ui(ui, |ui| {
-            for color in PaperColor::ALL {
-                if ui.selectable_label(selected == color, tl!(color.label())).clicked() {
-                    let _ = app.run("view.paperColor", json!({"value": color}));
-                }
-            }
-        });
-        combo.response.labelled_by(label.id).on_hover_text(tl!(
-            "Screen only. Document backgrounds, printing and exports keep their colours. Dark page and explicit Read Mode colours take precedence."
-        ));
-    });
     ui.checkbox(&mut app.ui.mini_toolbar, tl!("Show the mini toolbar when text is selected"));
     let mut dark_page = app.session.view.dark_mode;
     if ui
@@ -745,15 +731,39 @@ fn agents(app: &mut WordApp, ui: &mut Ui) {
     ui.label(tl!("Every command is available to scripts and AI agents: run `letra-cli mcp` for an MCP server, or start the app with `--control <port>` for the JSON control channel."));
 }
 
+/// The colour the page is shown in on screen; the document, prints and exports keep theirs.
+fn paper_color_picker(app: &mut WordApp, ui: &mut Ui) {
+    use letra_engine::cmd::view::PaperColor;
+    let label = ui.label(tl!("Screen paper color:"));
+    let selected = app.session.prefs.paper_color;
+    let combo = nodalia_ui::ComboBox::from_id_salt("screen_paper_color").selected_text(tl!(selected.label())).width(220.0).show_ui(ui, |ui| {
+        for color in PaperColor::ALL {
+            if ui.selectable_label(selected == color, tl!(color.label())).clicked() {
+                let _ = app.run("view.paperColor", json!({"value": color}));
+            }
+        }
+    });
+    combo.response.labelled_by(label.id).on_hover_text(tl!(
+        "Screen only. Document backgrounds, printing and exports keep their colours. Dark page and explicit Read Mode colours take precedence."
+    ));
+    ui.end_row();
+}
+
 /// Interface theme: Light, Dark, or follow the system's appearance (#115).
 fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Appearance;
     let t = Tokens::get(ui.ctx());
     let look = office_look(t.dark);
     let current = app.ui.theme.code();
-    let labels = [tl!(Appearance::ALL[0].label()), tl!(Appearance::ALL[1].label()), tl!(Appearance::ALL[2].label())];
-    let items: Vec<(&str, &str, &str)> =
-        Appearance::ALL.iter().zip(labels).zip(["monitor", "sun", "moon"]).map(|((a, label), icon)| (a.code(), icon, label)).collect();
+    // A segment has room for a word: "System", not the sentence the other pickers use.
+    let items: Vec<(&str, &str, &str)> = Appearance::ALL
+        .iter()
+        .map(|a| match a {
+            Appearance::System => (a.code(), "monitor", tl!("System")),
+            Appearance::Light => (a.code(), "sun", tl!("Light")),
+            Appearance::Dark => (a.code(), "moon", tl!("Dark")),
+        })
+        .collect();
     if let Some(code) = nodalia_theme::office_prefs::segmented_row(ui, &look, tl!("Interface theme:"), current, &items) {
         let _ = app.run("ui.theme", json!({"value": code}));
     }
