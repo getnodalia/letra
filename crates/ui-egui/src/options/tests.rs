@@ -51,6 +51,30 @@ fn user_name_field_disables_when_protection_starts() {
     assert!(h.get(user_name()).accesskit_node().is_disabled());
 }
 
+/// Preferences › General stays inside the window: the theme chooser used to be three segments as
+/// wide as "Usar la configuración del sistema", which pushed the page (and every note under it)
+/// past the right edge. The segments say System, Light and Dark, and nothing is wider than the
+/// window in any language.
+#[test]
+fn general_preferences_stay_inside_the_window() {
+    let languages: &[&str] = if crate::i18n::catalogs_embedded() { &["en", "es", "de", "fr"] } else { &["en"] };
+    for language in languages {
+        let h = nav_harness(language, 100);
+        let radios: Vec<_> = h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::RadioButton)).collect();
+        assert_eq!(radios.len(), 3, "{language}: system, light and dark");
+        // The controls and notes of the page, in points; the window is 1440 pt wide.
+        use egui::accesskit::Role;
+        let on_page = |role: Role| matches!(role, Role::RadioButton | Role::ComboBox | Role::CheckBox | Role::TextInput | Role::Label);
+        let nodes = h.query_all(egui_kittest::kittest::By::new().predicate(move |n| on_page(n.role()) && n.raw_bounds().is_some()));
+        for node in nodes {
+            let right = node.rect().right();
+            assert!(right <= 1440.5, "{language}: {:?} ends at {right} in a 1440 pt window", node.accesskit_node().label());
+        }
+    }
+    let h = nav_harness("en", 100);
+    h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "System");
+}
+
 /// Preferences shows one pane at a time, as in every Nodalia office app: each pane in the list has
 /// a tab, and choosing it shows that pane's own heading, in any language and interface size.
 #[test]
