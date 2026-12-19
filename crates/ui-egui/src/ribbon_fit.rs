@@ -368,7 +368,8 @@ mod ui_tests {
         let mut h = harness(420.0);
         assert!(!shown(&h, "Scroll ribbon left"), "the ribbon starts at its left edge");
         let at = h.get_by_label("Scroll ribbon right").rect().center();
-        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let button =
+            |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
         h.event(egui::Event::PointerMoved(at));
         h.run_steps(1);
         h.event(button(at, true));
