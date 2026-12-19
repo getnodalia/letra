@@ -361,6 +361,26 @@ mod ui_tests {
         }
     }
 
+    /// A ribbon scroll arrow answers a press that drifts before it lifts (a macOS trackpad click),
+    /// which egui no longer counts as a click.
+    #[test]
+    fn a_scroll_arrow_scrolls_on_a_press_that_drifts_before_it_lifts() {
+        let mut h = harness(420.0);
+        assert!(!shown(&h, "Scroll ribbon left"), "the ribbon starts at its left edge");
+        let at = h.get_by_label("Scroll ribbon right").rect().center();
+        let button =
+            |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        h.event(egui::Event::PointerMoved(at));
+        h.run_steps(1);
+        h.event(button(at, true));
+        h.run_steps(1);
+        h.event(egui::Event::PointerMoved(at + egui::vec2(8.0, 0.0)));
+        h.run_steps(1);
+        h.event(button(at + egui::vec2(8.0, 0.0), false));
+        h.run_steps(6);
+        assert!(shown(&h, "Scroll ribbon left"), "the press scrolled the ribbon");
+    }
+
     /// #1285: at 1440 pt the Home tab keeps its Styles gallery (trimmed) instead of folding it.
     #[test]
     fn home_at_1440_keeps_the_styles_gallery() {
