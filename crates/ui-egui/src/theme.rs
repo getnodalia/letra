@@ -1069,10 +1069,12 @@ fn visuals(t: &Tokens) -> Visuals {
     v.hyperlink_color = t.accent_text;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, t.border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, t.text);
-    v.widgets.inactive.bg_fill = t.input;
     // A button has no outline: it is a shade darker than what it sits on, darker still on hover
     // and press. Fields are filled the same way.
     let control = ndl(palette(if t.dark { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light }).control_bg);
+    // An empty checkbox is this fill and nothing else. The light palette's field colour is the
+    // white of the page it sits on, which left the box invisible until it was ticked.
+    v.widgets.inactive.bg_fill = if t.dark { t.input } else { control };
     v.widgets.inactive.weak_bg_fill = control;
     v.widgets.inactive.bg_stroke = Stroke::NONE;
     v.extreme_bg_color = control;
@@ -1101,6 +1103,22 @@ pub fn c32(c: letra_doc::Rgb) -> Color32 {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+
+    /// An empty checkbox is drawn as its fill alone, so the fill must differ from the surfaces a
+    /// checkbox sits on. In the light theme it was the page's own white: the box of an unticked
+    /// option (Preferences › General › Dark page) could not be seen.
+    #[test]
+    fn an_empty_checkbox_shows_on_every_surface() {
+        for t in [super::Tokens::light(), super::Tokens::dark()] {
+            let box_fill = super::visuals(&t).widgets.inactive.bg_fill;
+            for (name, surface) in [("panel", t.panel), ("menu", t.menu), ("title bar", t.title_bar)] {
+                assert_ne!(box_fill, surface, "dark={}: the box is the {name}'s colour", t.dark);
+            }
+            if !t.dark {
+                assert_ne!(box_fill, egui::Color32::WHITE, "the light pages are white");
+            }
+        }
+    }
 
     /// Ink of a line of interface text at 1.45x (a 145 % desktop) in `appearance`, drawn in the
     /// palette's text colour extremes (black on white, white on black) so the two compare.
