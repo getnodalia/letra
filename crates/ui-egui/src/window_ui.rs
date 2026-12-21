@@ -167,6 +167,7 @@ impl WordApp {
             // App-wide.
             session: _,
             services: _,
+            recent_thumbs: _,
             printing: _,
             print_feedback_seen: _,
             print_gen: _,
@@ -320,6 +321,7 @@ impl WordApp {
             initials: _,
             options_pane: _,
             recent_count: _,
+            recent_thumbnails: _,
             mini_toolbar: _,
             alignment_guides: _,
             start_screen: _,

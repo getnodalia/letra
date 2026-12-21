@@ -878,6 +878,16 @@ impl WordApp {
                 }
                 json!({"alignmentGuides": self.ui.alignment_guides})
             }
+            "ui.recentThumbnails" => {
+                // File › Options › Advanced › Display: `value` true or false shows or hides the
+                // Recent lists' thumbnails; no value reads it.
+                match p.get("value") {
+                    None => {}
+                    Some(Value::Bool(on)) => self.ui.recent_thumbnails = *on,
+                    Some(_) => return Some(Err("`value` must be true or false".into())),
+                }
+                json!({"recentThumbnails": self.ui.recent_thumbnails})
+            }
             "ui.startScreen" => {
                 // File › Options › General › Start-up (#766): `value` true or false turns showing
                 // File › Home at start-up on or off; no value reads it.
@@ -1205,6 +1215,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.startScreen"
             | "ui.recentRemove"
             | "ui.recentClear"
+            | "ui.recentThumbnails"
             | "ui.displayServer"
             | "ui.statusCount"
             | "ui.windowControls"
