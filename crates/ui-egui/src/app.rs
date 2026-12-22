@@ -177,6 +177,7 @@ impl WordApp {
             spelling_review,
             status_msg,
             previews,
+            recent_thumbs: Default::default(),
             change_picture_target,
             recipient_list_pending,
             dialog_pick,
