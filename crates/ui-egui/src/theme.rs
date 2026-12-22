@@ -362,7 +362,7 @@ impl Tokens {
             dark,
             title_bar: ndl(p.surface_window),
             ribbon: ndl(p.surface_panel),
-            tab_strip: ndl(p.surface_panel),
+            tab_strip: ndl(p.surface_window),
             canvas: ndl(p.surface_sunken),
             panel: ndl(p.surface_panel),
             border: ndl(p.border_subtle),
@@ -388,7 +388,7 @@ impl Tokens {
             // page, so the ruler reads as a ruler (#1148).
             ruler_margin: if dark { ndl(p.surface_window) } else { ndl(p.border_subtle) },
             ruler_tick: ndl(p.text_tertiary),
-            status_bar: ndl(p.surface_panel),
+            status_bar: ndl(p.surface_window),
             selection: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), if dark { 0x55 } else { 0x48 }),
             balloon: ndl(p.surface_raised),
             markup_area: ndl(p.surface_sunken),
@@ -1073,8 +1073,9 @@ fn visuals(t: &Tokens) -> Visuals {
     // and press. Fields are filled the same way.
     let control = ndl(palette(if t.dark { nodalia_theme::Mode::Dark } else { nodalia_theme::Mode::Light }).control_bg);
     // An empty checkbox is this fill and nothing else. The light palette's field colour is the
-    // white of the page it sits on, which left the box invisible until it was ticked.
-    v.widgets.inactive.bg_fill = if t.dark { t.input } else { control };
+    // white of the page it sits on, which left the box invisible until it was ticked, and a
+    // button's fill is still faint on the ribbon. Celdas fills its boxes with this too.
+    v.widgets.inactive.bg_fill = t.pressed;
     v.widgets.inactive.weak_bg_fill = control;
     v.widgets.inactive.bg_stroke = Stroke::NONE;
     v.extreme_bg_color = control;

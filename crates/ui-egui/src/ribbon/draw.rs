@@ -1,6 +1,7 @@
 use super::common::{mi, stack};
 use super::language::mi_check;
-use super::{CONTENT_H, Rect, Sense, Stroke, Target, Tokens, Ui, WordApp, big, big_toggle, group, icons, json, menu_button, pos2, split, vec2};
+use super::{CONTENT_H, Rect, Sense, Stroke, Target, Tokens, Ui, WordApp, big, big_toggle, group, icons, json, menu_button, pos2, vec2};
+use crate::widgets::big_pen;
 
 pub(super) fn draw(app: &mut WordApp, ui: &mut Ui) {
     use letra_doc::freeform::InkTool;
@@ -13,13 +14,23 @@ pub(super) fn draw(app: &mut WordApp, ui: &mut Ui) {
     let custom =
         app.session.view.draw.pens.iter().position(|p| mode == DrawMode::Pen(p.kind) && p.color == set.color && (p.width - set.width).abs() < 0.01);
     let lasso_on = lasso_selection(&app.session).is_some();
+    let settings = app.session.view.draw.clone();
+    let ink = |tool| crate::theme::c32(settings.settings(tool).color);
     group(ui, "Drawing Tools", None, app, |ui, app| {
         big_toggle(ui, app, "select", "Select", "draw.select", mode == DrawMode::Select);
         big_toggle(ui, app, "lasso", "Lasso", "draw.lasso", mode == DrawMode::Lasso);
         big_toggle(ui, app, "eraser", "Eraser", "draw.eraser", mode == DrawMode::Eraser);
-        big_toggle(ui, app, "pen", "Pen", "draw.pen", mode == DrawMode::Pen(InkTool::Pen) && custom.is_none());
-        big_toggle(ui, app, "pencil", "Pencil", "draw.pencil", mode == DrawMode::Pen(InkTool::Pencil) && custom.is_none());
-        big_toggle(ui, app, "highlight", "Highlighter", "draw.highlighter", mode == DrawMode::Pen(InkTool::Highlighter) && custom.is_none());
+        big_pen(ui, app, "pen", "Pen", "draw.pen", mode == DrawMode::Pen(InkTool::Pen) && custom.is_none(), ink(InkTool::Pen));
+        big_pen(ui, app, "pencil", "Pencil", "draw.pencil", mode == DrawMode::Pen(InkTool::Pencil) && custom.is_none(), ink(InkTool::Pencil));
+        big_pen(
+            ui,
+            app,
+            "highlight",
+            "Highlighter",
+            "draw.highlighter",
+            mode == DrawMode::Pen(InkTool::Highlighter) && custom.is_none(),
+            ink(InkTool::Highlighter),
+        );
         // Pens added with Add Pen; right-click one to remove it.
         let pens = app.session.view.draw.pens.clone();
         for (i, pen) in pens.iter().enumerate() {
@@ -34,15 +45,23 @@ pub(super) fn draw(app: &mut WordApp, ui: &mut Ui) {
         });
         stack(ui, |ui| {
             let sw = Some(crate::theme::c32(set.color));
-            split(ui, app, "fontcolor", "Color", crate::widgets::ButtonAction::new(pen_command(tool), json!({}), false), sw, |ui, app| {
-                let theme = app.session.doc.settings.theme_colors.clone();
-                // With ink lasso-selected the colour goes to the selection, else to the pen.
-                let cmd = if lasso_on { "draw.lassoColor" } else { pen_command(tool) };
-                crate::colors::menu(ui, app, &theme, Target::cmd(cmd));
-                if !lasso_on {
-                    update_gallery_pen(app, custom, tool);
-                }
-            });
+            crate::widgets::split_labeled(
+                ui,
+                app,
+                "colors",
+                "Color",
+                crate::widgets::ButtonAction::new(pen_command(tool), json!({}), false),
+                sw,
+                |ui, app| {
+                    let theme = app.session.doc.settings.theme_colors.clone();
+                    // With ink lasso-selected the colour goes to the selection, else to the pen.
+                    let cmd = if lasso_on { "draw.lassoColor" } else { pen_command(tool) };
+                    crate::colors::menu(ui, app, &theme, Target::cmd(cmd));
+                    if !lasso_on {
+                        update_gallery_pen(app, custom, tool);
+                    }
+                },
+            );
             menu_button(ui, app, crate::widgets::MenuButtonOptions::new("thickness", None, "Thickness", false, "draw.pen"), |ui, app| {
                 let widths: &[f32] = if tool == InkTool::Highlighter { &[4.0, 8.0, 12.0, 18.0, 24.0] } else { &[0.5, 1.0, 1.5, 2.5, 3.5, 5.0] };
                 for w in widths {
@@ -102,7 +121,7 @@ fn gallery_pen(ui: &mut Ui, app: &mut WordApp, i: usize, pen: letra_engine::cmd:
         InkTool::Highlighter => "highlight",
     };
     let color = crate::theme::c32(pen.color);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + 20.0), vec2(28.0, 28.0)), icon, t.icon, color);
+    icons::paint_pen(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + 20.0), vec2(28.0, 28.0)), icon, t.icon, color);
     let bar = (pen.width * 0.6).clamp(1.5, 8.0);
     let y = r.min.y + 46.0;
     ui.painter().line_segment([pos2(r.min.x + 6.0, y), pos2(r.max.x - 6.0, y)], Stroke::new(bar, color));

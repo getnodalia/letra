@@ -694,7 +694,7 @@ fn search_box(app: &mut WordApp, ui: &mut Ui, control_h: f32) {
     let (r, resp) = ui.allocate_exact_size(vec2(SEARCH_BOX_W, control_h), Sense::click());
     let ph = tl!("Search commands and help");
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ph));
-    ui.painter().rect(r, 6.0, if resp.hovered() { t.input } else { t.ribbon }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    ui.painter().rect_filled(r, control_h / 2.0, if resp.hovered() { t.hover } else { t.input });
     icons::paint(
         ui.painter(),
         Rect::from_center_size(pos2(crate::rtl::lead_x(rtl, r, 16.0), r.center().y), vec2(16.0, 16.0)),
@@ -989,8 +989,11 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                         }
                         // Reading zoom changes only reading presentation, never the normal view zoom.
                         let mut v = if reading { app.session.view.read_zoom } else { app.canvas.scale / crate::canvas::PX_PER_PT };
-                        let slider = egui::Slider::new(&mut v, if reading { 0.75..=1.5 } else { 0.1..=5.0 }).logarithmic(!reading).show_value(false);
-                        ui.spacing_mut().slider_width = 110.0;
+                        let slider = nodalia_theme::slider::Slider::new(&mut v, if reading { 0.75..=1.5 } else { 0.1..=5.0 })
+                            .logarithmic(!reading)
+                            .show_value(false)
+                            .width(110.0)
+                            .height(18.0);
                         let response = ui.add(slider);
                         response.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::Slider, ui.is_enabled(), if reading { tl!("Text Size") } else { tl!("Zoom") })
