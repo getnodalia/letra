@@ -48,7 +48,7 @@ impl Pen<'_> {
 pub fn ndl_name(name: &str) -> Option<&'static str> {
     Some(match name {
         "accept" => "change-accept",
-        "academic" => "library",
+        "academic" => "check-square",
         "accessibility" => "accessibility",
         "addins" => "package",
         "addNote" => "comment-add",
@@ -62,7 +62,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "alignRight" => "align-right",
         "alignText" => "align-text",
         "altText" => "alt-text",
-        "arrangeAll" => "grid-view",
+        "arrangeAll" => "arrange-windows",
         "arrow" => "arrow-right",
         "autofit" => "fit",
         "bibliography" => "book",
@@ -131,7 +131,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "distributeRows" => "distribute",
         "docPrefs" => "settings",
         "documentTemplate" => "file",
-        "draft" => "file-text",
+        "draft" => "align-justify",
         "draw" => "brush",
         "drawTable" => "pen",
         "dropCap" => "drop-cap",
@@ -204,8 +204,10 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "lineNumbers" => "line-numbers",
         "lineSpacing" => "line-spacing",
         "link" => "link",
-        "macros" => "code",
+        "macros" => "macro",
+        "commands" => "terminal",
         "mailMerge" => "mail",
+        "markdownSource" => "code",
         "margins" => "margins",
         "markCitation" => "quote",
         "markEntry" => "tag",
@@ -229,7 +231,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "next" => "chevron-right",
         "nextChange" => "change-next",
         "nextComment" => "comment-next",
-        "nextFootnote" => "footnote",
+        "nextFootnote" => "arrow-down",
         "numbering" => "list-numbers",
         "object" => "object",
         "onePage" => "file",
@@ -258,9 +260,10 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "polish" => "magic-wand",
         "paste" => "paste",
         "pen" => "pen",
-        "pencil" => "pen",
+        "pencil" => "pencil",
         "phonetic" => "text",
         "picture" => "image",
+        "paragraphTools" => "magic-wand",
         "pilcrow" => "paragraph",
         "pin" => "pin",
         "plus" => "plus",
@@ -276,7 +279,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "protect" => "shield",
         "quickParts" => "quick-parts",
         "readAloud" => "volume",
-        "readMode" => "book",
+        "readMode" => "view-reading",
         "recipients" => "users",
         "recover" => "history",
         "rectangle" => "rectangle",
@@ -314,7 +317,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "shapes" => "shapes",
         "share" => "share",
         "showComments" => "comments",
-        "showNotes" => "footnote",
+        "showNotes" => "notes-pane",
         "shrink" => "shrink-font",
         "sideBySide" => "columns",
         "sideToSide" => "columns",
@@ -338,7 +341,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "stylesPane" => "panel-right",
         "subscript" => "subscript",
         "superscript" => "superscript",
-        "switchWindows" => "switcher",
+        "switchWindows" => "switch-windows",
         "symbol" => "special-character",
         "syncScroll" => "sync-scroll",
         "table" => "table",
@@ -376,7 +379,7 @@ pub fn ndl_name(name: &str) -> Option<&'static str> {
         "wordCount" => "hash",
         "wrapText" => "wrap-text",
         "zoom" => "zoom",
-        "zoom100" => "zoom",
+        "zoom100" => "zoom-actual",
         "zoomIn" => "zoom",
         "zoomOut" => "zoom-out",
         _ => return None,
@@ -393,6 +396,13 @@ pub fn paint_ndl(p: &Painter, r: Rect, ndl: &str, c: Color32) -> bool {
 /// tool is the plain glyph in `c`.
 fn paint_ndl_enabled(p: &Painter, r: Rect, ndl: &str, c: Color32, enabled: bool) -> bool {
     nodalia_theme::icons::get(ndl).is_some_and(|icon| nodalia_theme::icons::office::paint_office(p, r, icon, c, enabled))
+}
+
+/// Paints the drawing tool `name` (`pen`, `pencil`, `highlight`) in the colour it writes with.
+pub fn paint_pen(p: &Painter, r: Rect, name: &str, ink: Color32, color: Color32) {
+    if !nodalia_theme::icons::composed::paint_tinted(p, r, name, color, ink) {
+        paint(p, r, name, ink, color);
+    }
 }
 
 /// The colour bar under an icon whose button shows a colour (highlight, font colour, shading):
@@ -657,5 +667,31 @@ mod tests {
         });
         assert!(!output.shapes.is_empty(), "{key} icon must emit shapes");
         output.drop_without_applying_deltas();
+    }
+
+    /// Letra, Celdas and Lámina draw the same command with the same icon. This table is the same in
+    /// the three apps: change it in all of them or in none.
+    #[test]
+    fn commands_shared_by_the_office_apps_use_the_suite_icons() {
+        for (ndl, icon) in [
+            ("comment-add", "newComment"),
+            ("comment-delete", "deleteComment"),
+            ("comment-previous", "prevComment"),
+            ("comment-next", "nextComment"),
+            ("comments", "showComments"),
+            ("accessibility", "accessibility"),
+            ("window", "newWindow"),
+            ("replace", "replace"),
+            ("word-art", "wordArt"),
+            ("special-character", "symbol"),
+            ("zoom", "zoom"),
+            ("eraser", "eraser"),
+            ("macro", "macros"),
+            ("insert-icon", "icons"),
+            ("text-box", "textBox"),
+            ("spellcheck", "spelling"),
+        ] {
+            assert_eq!(ndl_name(icon), Some(ndl), "{icon}");
+        }
     }
 }
