@@ -34,7 +34,7 @@ getnodalia/nodalia-design (theme, icons, `nodalia-update`).
 ## NDL work pending
 
 The interface in the Nodalia Design Language: islands, the hamburger menu with About,
-Preferences and Keyboard shortcuts, NDL window controls on Linux only, the global menu over D-Bus.
+Preferences and Keyboard shortcuts, NDL window controls on Linux only, Windows-style caption buttons in the app's own title bar on Windows (nodalia-caption), the global menu over D-Bus.
 
 ## Recommended order
 
