@@ -643,6 +643,16 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             });
         });
     });
+    let mut thumbnails = app.ui.recent_thumbnails;
+    if ui.checkbox(&mut thumbnails, tl!("Show thumbnails of recent files")).changed() {
+        let _ = app.run("ui.recentThumbnails", json!({"value": thumbnails}));
+    }
+    ui.horizontal(|ui| {
+        if ui.button(tl!("Clear thumbnail cache")).clicked() {
+            app.recent_thumbs.clear();
+        }
+        ui.weak(app.recent_thumbs.cache_size());
+    });
     let mut keytips = app.ui.keytips_enabled;
     if ui.checkbox(&mut keytips, tl!("Show KeyTips (Alt or F10)")).changed() {
         let _ = app.run("ui.keytips", json!({"value": keytips}));

@@ -711,6 +711,9 @@ fn remove_cue(row_active: bool, x_active: bool) -> RemoveCue {
 /// Width of the × that sits at the trailing end of a recent row (#2716).
 const REMOVE_W: f32 = 28.0;
 
+/// The room a recent document's first page has in its row.
+const RECENT_PAGE: egui::Vec2 = vec2(40.0, 48.0);
+
 /// Draws the Recent documents list, distinguishes duplicate names by path for screen readers, and
 /// stores an open failure in this page's temporary state.
 fn open_list(app: &mut WordApp, ui: &mut Ui) {
@@ -729,11 +732,15 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
     let names = shown.iter().map(|p| file_name(p)).collect::<Vec<_>>();
     let (mut focused, mut hovered) = (None, None);
     use egui::epaint::text::TextDirection;
+    app.recent_thumbs.set_enabled(app.ui.recent_thumbnails);
+    // With thumbnails every row leaves a page's room at its start, drawn or not, so the list does
+    // not move as they arrive.
+    let (row_h, lead) = if app.ui.recent_thumbnails { (RECENT_PAGE.y + 8.0, RECENT_PAGE.x + 8.0) } else { (44.0, 40.0) };
     for (p, name) in shown.iter().zip(&names) {
         // #2716: each row carries its own Remove, as Word's context menu does. The × is a button
         // of its own at the trailing end, so it never opens the document; clicking the rest of the
         // row opens it as before.
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(office::CONTENT_WIDTH) - REMOVE_W, 44.0), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(office::CONTENT_WIDTH) - REMOVE_W, row_h), Sense::click());
         // Two documents with the same file name are told apart by their path, as on screen.
         let twin = names.iter().filter(|n| *n == name).count() > 1;
         let spoken = if twin { format!("{name}, {p}") } else { name.clone() };
@@ -753,25 +760,32 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
         // Names and paths are set apart (a right-to-left line would scramble their marks and
         // folders) and the row starts at the side reading starts from.
         let rtl = crate::rtl::on();
-        icons::paint_ndl(
-            ui.painter(),
-            Rect::from_center_size(pos2(crate::rtl::lead_x(rtl, r, 20.0), r.center().y), vec2(20.0, 20.0)),
-            "file-text",
-            t.accent_text,
-        );
+        let middle = pos2(crate::rtl::lead_x(rtl, r, lead / 2.0), r.center().y);
+        // Only rows in view ask for theirs, so a long list draws no page nobody looks at.
+        let thumb = if ui.is_rect_visible(r) { app.recent_thumbs.get(ui.ctx(), p) } else { None };
+        if let Some((texture, size)) = thumb {
+            let size = size * (RECENT_PAGE.x / size.x).min(RECENT_PAGE.y / size.y);
+            let page = Rect::from_center_size(middle, size);
+            let whole = Rect::from_min_max(egui::Pos2::ZERO, pos2(1.0, 1.0));
+            ui.painter().image(texture, page, whole, egui::Color32::WHITE);
+            // White paper on a light window needs an edge.
+            ui.painter().rect_stroke(page, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Outside);
+        } else {
+            icons::paint_ndl(ui.painter(), Rect::from_center_size(middle, vec2(20.0, 20.0)), "file-text", t.accent_text);
+        }
         let side = crate::rtl::lead_center(rtl);
         // A wide row on Home can push the row past the visible area at small window sizes, so the
         // text stops at the visible edge and its ellipsis stays in view. Only its far end does: it
         // starts at the row's start, in view or not.
         let clip = ui.clip_rect();
         let room = if rtl { r.max.x - r.min.x.max(clip.min.x) } else { r.max.x.min(clip.max.x) - r.min.x };
-        let text_w = (room - 50.0).max(0.0);
+        let text_w = (room - lead - 10.0).max(0.0);
         let fit = |text: String, direction: TextDirection, font: egui::FontId, color: egui::Color32, y: f32| {
             let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
             job.direction = direction;
             job.wrap = egui::text::TextWrapping::truncate_at_width(text_w);
             let g = ui.painter().layout_job(job);
-            let at = side.anchor_size(pos2(crate::rtl::lead_x(rtl, r, 42.0), y), g.size()).min;
+            let at = side.anchor_size(pos2(crate::rtl::lead_x(rtl, r, lead + 2.0), y), g.size()).min;
             ui.painter().galley(at, g, color);
         };
         // An isolate hides a right-to-left name's direction from its line, which would put the

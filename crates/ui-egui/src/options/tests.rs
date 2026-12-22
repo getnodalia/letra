@@ -118,6 +118,8 @@ fn options_survive_a_restart_and_junk_in_ui_json() {
     .unwrap();
     a.ui.recent_count = 30;
     a.ui.print_backgrounds = true;
+    assert!(a.ui.recent_thumbnails, "on by default");
+    a.run("ui.recentThumbnails", json!({"value": false})).unwrap();
     a.ui.status_count = StatusCount::CharactersNoSpaces;
     let saved = serde_json::to_vec(&a.prefs()).unwrap();
     let mut b = app();
@@ -126,6 +128,7 @@ fn options_survive_a_restart_and_junk_in_ui_json() {
     assert_eq!(b.session.prefs.units, Some(Unit::Centimeters));
     assert_eq!(b.session.initials, "VK");
     assert_eq!((b.ui.recent_count, b.ui.print_backgrounds), (30, true));
+    assert!(!b.ui.recent_thumbnails);
     assert_eq!(b.ui.status_count, StatusCount::CharactersNoSpaces, "#2797: what the status bar counts");
     assert!(letra_engine::proof::user_dictionary().contains(&"zqxoptionsword".to_string()));
 

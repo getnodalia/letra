@@ -66,6 +66,7 @@ pub mod print_page;
 pub mod printing;
 pub mod proofing_pane;
 pub mod read_aloud;
+mod recent_thumbs;
 pub mod ribbon;
 pub mod ribbon_fit;
 pub mod rtl;
@@ -418,6 +419,8 @@ pub struct UiState {
     pub options_pane: String,
     /// File › Options › Advanced: how many recent documents File › Home and Open list (0–50).
     pub recent_count: usize,
+    /// File › Options › Advanced: the Recent lists show each document's first page.
+    pub recent_thumbnails: bool,
     /// File › Options › General: show the mini toolbar over a selection.
     pub mini_toolbar: bool,
     /// File › Options › Advanced › Editing: moving a picture or shape snaps it to alignment
@@ -539,6 +542,7 @@ impl Default for UiState {
             initials: String::new(),
             options_pane: "general".into(),
             recent_count: 12,
+            recent_thumbnails: true,
             mini_toolbar: true,
             alignment_guides: true,
             start_screen: true,
@@ -680,6 +684,8 @@ pub struct WordApp {
     pub spelling_review: Option<proofing_pane::SpellingForm>,
     pub status_msg: Option<(String, f64)>,
     pub previews: previews::Previews,
+    /// The Recent lists' thumbnails, shared by every window.
+    recent_thumbs: recent_thumbs::RecentThumbs,
     /// Media key of the picture a pending Change Picture replaces (#147).
     pub change_picture_target: Option<String>,
     /// Web: a recipient list was asked for (Select Recipients › Use an Existing List…), so the
