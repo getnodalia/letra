@@ -1,6 +1,6 @@
 use super::groups::command_menu;
 use super::tooltip::{keytip_badge, shortcut_text, show_hint, tooltip, tooltip_lines};
-use super::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Tokens, Ui, Value, WordApp, icons, pos2, regular, vec2};
+use super::{Color32, CornerRadius, Rect, Response, Sense, Tokens, Ui, Value, WordApp, icons, pos2, regular, vec2};
 
 /// Height of the ribbon content area (without group labels).
 pub const CONTENT_H: f32 = 66.0;
@@ -52,9 +52,6 @@ pub(crate) fn bg_if(ui: &Ui, r: Rect, resp: &Response, checked: bool, t: &Tokens
         return;
     };
     ui.painter().rect_filled(r, CornerRadius::same(4), fill);
-    if checked {
-        ui.painter().rect_stroke(r, CornerRadius::same(4), Stroke::new(1.0, t.accent.linear_multiply(0.5)), egui::StrokeKind::Inside);
-    }
 }
 
 /// Runs a ribbon button's command, then hands keyboard focus back to the document so typing
@@ -69,12 +66,17 @@ pub(crate) fn run_from_ribbon(app: &mut WordApp, id: &str, params: Value) {
 
 /// A large ribbon button: 32 px icon over a (possibly two-line) label.
 pub fn big(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value, menu: bool) -> Response {
-    big_button(ui, app, icon, label, id, params, BigState { menu, checked: false })
+    big_button(ui, app, icon, label, id, params, BigState { menu, checked: false, ink: None })
 }
 
 /// A large ribbon button for a mode that stays on (`checked` draws it pressed), run without params.
 pub fn big_toggle(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, checked: bool) -> Response {
-    big_button(ui, app, icon, label, id, Value::Object(Default::default()), BigState { menu: false, checked })
+    big_button(ui, app, icon, label, id, Value::Object(Default::default()), BigState { menu: false, checked, ink: None })
+}
+
+/// [`big_toggle`] for a drawing tool: its icon shows the colour `ink` it writes in.
+pub fn big_pen(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, checked: bool, ink: Color32) -> Response {
+    big_button(ui, app, icon, label, id, Value::Object(Default::default()), BigState { menu: false, checked, ink: Some(ink) })
 }
 
 /// Size of the drop-down marker drawn after a label or beside a split button (#659: one marker,
@@ -95,15 +97,17 @@ pub fn label_line(ui: &Ui, cx: f32, y: f32, text: &str, font: egui::FontId, colo
     }
 }
 
-/// How a large ribbon button behaves: `menu` adds a drop-down marker, `checked` draws it toggled.
+/// How a large ribbon button behaves: `menu` adds a drop-down marker, `checked` draws it toggled,
+/// `ink` is the colour a drawing tool writes in.
 #[derive(Clone, Copy)]
 struct BigState {
     menu: bool,
     checked: bool,
+    ink: Option<Color32>,
 }
 
 fn big_button(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value, state: BigState) -> Response {
-    let BigState { menu, checked } = state;
+    let BigState { menu, checked, ink } = state;
     let label = tl!(label);
     let t = Tokens::get(ui.ctx());
     let galley_w =
@@ -115,7 +119,10 @@ fn big_button(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str,
     bg_if(ui, r, &resp, checked, &t, on);
     let ic = Rect::from_center_size(pos2(r.center().x, r.min.y + BIG_ICON_Y), vec2(32.0, 32.0));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
-    icons::paint(ui.painter(), ic, icon, c, a);
+    match ink.filter(|_| on) {
+        Some(ink) => icons::paint_pen(ui.painter(), ic, icon, c, ink),
+        None => icons::paint(ui.painter(), ic, icon, c, a),
+    }
     let mut y = r.min.y + BIG_LABEL_Y;
     let lines: Vec<&str> = label.split('\n').collect();
     for (i, l) in lines.iter().enumerate() {

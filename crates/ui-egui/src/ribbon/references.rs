@@ -147,7 +147,7 @@ pub(super) fn references(app: &mut WordApp, ui: &mut Ui) {
         menu_button(
             ui,
             app,
-            crate::widgets::MenuButtonOptions::new("equation", Some("Insert\nTheorem"), "Insert Theorem", true, "references.theorem"),
+            crate::widgets::MenuButtonOptions::new("textBox", Some("Insert\nTheorem"), "Insert Theorem", true, "references.theorem"),
             |ui, app| {
                 for (kind, label) in [
                     ("theorem", tl!("Theorem")),
