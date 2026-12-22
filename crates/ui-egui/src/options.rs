@@ -556,8 +556,9 @@ fn accessibility(app: &mut WordApp, ui: &mut Ui) {
     let mut rate = app.session.read_aloud.rate();
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Speed"));
-        let r =
-            ui.add(egui::Slider::new(&mut rate, MIN_RATE..=MAX_RATE).step_by(0.05).custom_formatter(|v, _| format!("{v:.2}×"))).labelled_by(label.id);
+        let r = ui
+            .add(nodalia_theme::slider::Slider::new(&mut rate, MIN_RATE..=MAX_RATE).step_by(0.05).custom_formatter(|v, _| format!("{v:.2}×")))
+            .labelled_by(label.id);
         if r.changed() {
             let _ = app.run("readAloud.speed", json!({"value": rate}));
         }

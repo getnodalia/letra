@@ -490,10 +490,12 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>) {
             }
             // A narrow window shortens the slider, then drops it, before it covers the page indicator.
             let room = ui.available_width() - 26.0 - 2.0 * ui.spacing().item_spacing.x - 12.0;
-            if room >= 40.0 {
+            if room >= 52.0 {
                 let mut v = z;
                 ui.spacing_mut().slider_width = room.min(110.0);
-                let response = ui.add(egui::Slider::new(&mut v, 0.1..=5.0).logarithmic(true).show_value(false)).on_hover_text(tl!("Zoom"));
+                let response = ui
+                    .add(nodalia_theme::slider::Slider::new(&mut v, 0.1..=5.0).logarithmic(true).show_value(false).height(20.0))
+                    .on_hover_text(tl!("Zoom"));
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, ui.is_enabled(), tl!("Zoom")));
                 if response.changed() {
                     app.ui.print.zoom = Some(v.clamp(0.1, 5.0));

@@ -1203,7 +1203,9 @@ fn the_file_page_scrolls_with_the_wheel_at_the_island_edge() {
     let edge = 1432.0 - crate::theme::ISLAND_GAP;
     let (before, after, bar) = file_page_wheel_at(edge - 3.0);
     assert!(after < before - 1.0, "expected doc0.docx to scroll up at the edge: before={before}, after={after}");
-    assert!((bar.right() - edge).abs() < 1.5, "expected the scrollbar at the island's edge: {bar:?}");
+    // The bar keeps the shared style's small gap from the edge.
+    let bar_edge = edge - nodalia_theme::for_egui::scroll_style().bar_outer_margin;
+    assert!((bar.right() - bar_edge).abs() < 1.5, "expected the scrollbar at the island's edge: {bar:?}");
 }
 
 /// The File page in a window `height` points tall, left to right or, with `rtl`, in a right-to-left
