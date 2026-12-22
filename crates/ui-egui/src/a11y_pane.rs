@@ -6,7 +6,7 @@ use letra_doc::Pos;
 use serde_json::{Value, json};
 
 use crate::WordApp;
-use crate::pane_parts::{groups, in_order};
+use crate::pane_parts::{groups, in_order, note, pane_style};
 
 /// Review › Check Accessibility: the findings for the document as it is now.
 pub fn accessibility(app: &mut WordApp, ui: &mut Ui) {
@@ -101,9 +101,11 @@ fn go_to(app: &mut WordApp, issue: &Value) {
 /// Alt Text: the selected picture's, shape's, chart's or group's description and decorative mark,
 /// or the title and description of the table the caret is in.
 pub fn alt_text(app: &mut WordApp, ui: &mut Ui) {
+    let look = crate::backstage::look(ui);
+    pane_style(ui, &look);
     if let Some((pos, obj)) = letra_engine::cmd::objects::selected(&app.session) {
         let decorative = obj.is_decorative();
-        ui.label(egui::RichText::new(tl!("Describe what this object shows, for people who can't see it.")).weak());
+        note(ui, &look, tl!("Describe what this object shows, for people who can't see it."));
         ui.add_space(4.0);
         let label = ui.label(tl!("Description:"));
         if let Some(text) = draft_box(ui, ("alt_obj", &pos), label.id, obj.alt_text(), !decorative, true)
@@ -116,7 +118,7 @@ pub fn alt_text(app: &mut WordApp, ui: &mut Ui) {
         if ui.checkbox(&mut d, tl!("Mark as decorative")).changed() {
             let _ = app.run("object.altText", json!({"decorative": d}));
         }
-        ui.label(egui::RichText::new(tl!("Decorative objects only add visual interest: screen readers skip them.")).small().weak());
+        note(ui, &look, tl!("Decorative objects only add visual interest: screen readers skip them."));
         return;
     }
     let focus = app.session.sel.focus.clone();
@@ -125,7 +127,7 @@ pub fn alt_text(app: &mut WordApp, ui: &mut Ui) {
         .cell()
         .and_then(|(tp, _, _)| app.session.doc.table(focus.story, &tp).map(|t| (tp, t.props.caption.clone(), t.props.description.clone())));
     if let Some((tp, caption, description)) = table {
-        ui.label(egui::RichText::new(tl!("Describe what this table shows, for people who can't see it.")).weak());
+        note(ui, &look, tl!("Describe what this table shows, for people who can't see it."));
         ui.add_space(4.0);
         let label = ui.label(tl!("Title:"));
         if let Some(t) = draft_box(ui, ("alt_table_title", &tp), label.id, caption.as_deref().unwrap_or(""), true, false) {
@@ -138,7 +140,7 @@ pub fn alt_text(app: &mut WordApp, ui: &mut Ui) {
         }
         return;
     }
-    ui.label(egui::RichText::new(tl!("Select a picture, shape, chart or table to describe it.")).weak());
+    note(ui, &look, tl!("Select a picture, shape, chart or table to describe it."));
 }
 
 fn still_selected(app: &WordApp, pos: &Pos) -> bool {

@@ -8,7 +8,8 @@ use nodalia_ui::panes::PaneContent;
 fn clipboard_delete_returns_focus_to_the_document() {
     use egui_kittest::kittest::Queryable;
 
-    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hello")), crate::Services::default());
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("The brwn fox.")), crate::Services::default());
+    app.run("review.spelling", serde_json::json!({})).unwrap();
     app.run("select.all", serde_json::json!({})).unwrap();
     app.run("edit.copy", serde_json::json!({})).unwrap();
     assert_eq!(app.session.clip_history.items().len(), 1);
@@ -275,6 +276,7 @@ fn pane_bodies_fit_the_narrowest_pane() {
         Pane::AltText,
         Pane::FormatShape,
         Pane::RestrictEditing,
+        Pane::Proofing,
         Pane::Comments,
     ];
     let widths = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -308,6 +310,69 @@ fn pane_bodies_fit_the_narrowest_pane() {
     assert_eq!(widths.len(), panes.len());
     let wide: Vec<_> = widths.iter().filter(|(_, width)| *width > BODY + 0.5).collect();
     assert!(wide.is_empty(), "wider than the pane: {wide:?}");
+}
+
+/// Nodalia Design draws a pane's cards, fields and buttons as fills: none has an outline.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn pane_controls_are_fills_without_an_outline() {
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("The quick brwn fox.")), crate::Services::default());
+    app.run("review.spelling", serde_json::json!({})).unwrap();
+    assert!(app.spelling_review.is_some());
+    app.run("insert.shape", serde_json::json!({"kind": "rectangle"})).unwrap();
+    app.restrict =
+        crate::dialogs_review::RestrictPane { open: true, formatting: true, show_styles: true, editing: true, asking: true, ..Default::default() };
+    let panes = [Pane::Proofing, Pane::StyleInspector, Pane::RestrictEditing, Pane::FormatShape, Pane::AltText];
+    let mut frames = 0;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1500.0, 900.0)).build_ui_state(
+        move |ui, app: &mut crate::WordApp| {
+            frames += 1;
+            if frames == 1 {
+                crate::theme::install_fonts(ui.ctx());
+                return;
+            }
+            ui.horizontal_top(|ui| {
+                for pane in panes {
+                    ui.allocate_ui_with_layout(vec2(280.0, 900.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        Content { app: &mut *app, style: None }.body(ui, &pane);
+                    });
+                }
+            });
+        },
+        app,
+    );
+    h.run_steps(4);
+    fn outlined(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+        match shape {
+            egui::Shape::Rect(r) if r.stroke.width > 0.0 && r.stroke.color.a() > 0 && r.rect.width() > 24.0 => out.push(r.rect),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| outlined(s, out)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    h.output().shapes.iter().for_each(|s| outlined(&s.shape, &mut found));
+    assert!(found.is_empty(), "outlined: {found:?}");
+}
+
+/// Two buttons share a line only while both labels are whole; longer ones are stacked, not cut.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_button_pair_stacks_when_a_label_would_be_cut() {
+    use egui_kittest::kittest::Queryable;
+    for (labels, stacked) in [(["Clear All", "Styles Pane"], false), (["Borrar todo", "Panel de estilos"], true)] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(400.0, 200.0)).build_ui(move |ui| {
+            crate::theme::install_fonts(ui.ctx());
+            ui.allocate_ui_with_layout(vec2(218.0, 200.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_max_width(218.0);
+                let look = crate::backstage::look(ui);
+                crate::pane_parts::button_pair(ui, &look, labels);
+            });
+        });
+        h.run_steps(3);
+        let [a, b] = labels.map(|label| h.get_by_label(label).rect());
+        assert_eq!(a.bottom() <= b.top(), stacked, "{labels:?}: {a:?} {b:?}");
+        assert!(b.right() <= 218.0 + 8.5, "{labels:?} leaves the pane: {b:?}");
+    }
 }
 
 /// #4482: at the 200 pt minimum width every Navigation tab is whole, in the longest labels. The

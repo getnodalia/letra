@@ -120,12 +120,66 @@ pub(crate) fn quiet_button(ui: &mut Ui, look: &Look, text: &str, width: f32, hei
     .inner
 }
 
-/// Two quiet buttons side by side across the pane. Returns the one pressed.
+/// Makes the plain buttons, drop-downs and fields drawn in `ui` from here on the pane's own: filled
+/// a step off the panel, no outline.
+pub(crate) fn pane_style(ui: &mut Ui, look: &Look) {
+    office_chrome::dialog_style(ui, &look.palette);
+    let [rest, hover, pressed] = control_fills(&look.palette).map(ndl);
+    let v = ui.visuals_mut();
+    v.widgets.inactive.weak_bg_fill = rest;
+    v.widgets.hovered.weak_bg_fill = hover;
+    v.widgets.active.weak_bg_fill = pressed;
+    v.widgets.open.weak_bg_fill = pressed;
+    v.text_edit_bg_color = Some(rest);
+}
+
+/// The button of what a pane is for, in the accent, across the pane.
+pub(crate) fn main_button(ui: &mut Ui, look: &Look, text: &str, enabled: bool) -> Response {
+    let size = vec2(ui.available_width(), BUTTON_HEIGHT);
+    ui.add_enabled_ui(enabled, |ui| ui.add_sized(size, office_chrome::primary_button(&look.palette, text).wrap_mode(egui::TextWrapMode::Truncate)))
+        .inner
+}
+
+/// A drop-down across the pane, named by `label`, with `items` in it. Returns the one picked.
+pub(crate) fn dropdown(ui: &mut Ui, salt: &str, label: egui::Id, items: &[&str], current: usize) -> Option<usize> {
+    let mut pick = current;
+    let row = ui.spacing().interact_size.y;
+    ui.spacing_mut().interact_size.y = 30.0;
+    let combo = nodalia_ui::ComboBox::from_id_salt(salt)
+        .width(ui.available_width())
+        .selected_text(items.get(current).copied().unwrap_or(""))
+        .show_ui(ui, |ui| {
+            for (i, item) in items.iter().enumerate() {
+                ui.selectable_value(&mut pick, i, *item);
+            }
+        });
+    ui.spacing_mut().interact_size.y = row;
+    combo.response.labelled_by(label);
+    (pick != current).then_some(pick)
+}
+
+/// A field across the pane, under its label.
+pub(crate) fn field(ui: &mut Ui, look: &Look, label: &str, edit: egui::TextEdit<'_>) -> Response {
+    let label = ui.label(egui::RichText::new(label).font(regular(12.0)).color(ndl(look.palette.text_secondary)));
+    ui.add(edit.desired_width(ui.available_width()).margin(egui::Margin::symmetric(8, 5))).labelled_by(label.id)
+}
+
+/// Two quiet buttons side by side across the pane, or one above the other when a label is wider than
+/// half of it. Returns the one pressed.
 pub(crate) fn button_pair(ui: &mut Ui, look: &Look, labels: [&str; 2]) -> Option<usize> {
     const GAP: f32 = 6.0;
-    let width = ((ui.available_width() - GAP) / 2.0).max(40.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = GAP;
+    let half = ((ui.available_width() - GAP) / 2.0).max(40.0);
+    let padding = 2.0 * ui.spacing().button_padding.x + 8.0;
+    let widest = labels
+        .iter()
+        .map(|label| ui.painter().layout_no_wrap((*label).to_string(), semibold(12.5), Color32::PLACEHOLDER).size().x)
+        .fold(0.0, f32::max);
+    let stacked = widest + padding > half;
+    let width = if stacked { ui.available_width() } else { half };
+    let layout = if stacked { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Center) };
+    let size = vec2(ui.available_width(), 28.0);
+    ui.allocate_ui_with_layout(size, layout, |ui| {
+        ui.spacing_mut().item_spacing = vec2(GAP, GAP);
         let mut pressed = None;
         for (i, label) in labels.into_iter().enumerate() {
             if quiet_button(ui, look, label, width, 28.0).clicked() {
@@ -247,6 +301,38 @@ pub(crate) fn clip_card(ui: &mut Ui, look: &Look, text: &str, remove: &str) -> O
         return Some(ClipAsked::Remove);
     }
     r.clicked().then_some(ClipAsked::Use)
+}
+
+/// A card that is one button, its text on one line, with a menu button (named `more`) at its end.
+/// Returns the card and the menu button.
+pub(crate) fn menu_card(ui: &mut Ui, look: &Look, text: &str, more: &str) -> (Response, Response) {
+    const MORE: f32 = 26.0;
+    let p = &look.palette;
+    let rtl = crate::rtl::flows(ui);
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, text));
+    card_fill(ui, look, rect, &r);
+    let format = egui::TextFormat { font_id: semibold(12.5), color: ndl(p.text_primary), ..Default::default() };
+    let mut job = egui::text::LayoutJob::single_section(text.to_string(), format);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - CARD_PAD - MORE - 10.0).max(20.0));
+    let galley = ui.painter().layout_job(job);
+    text_at(ui, rtl, rect, CARD_PAD, rect.center().y - galley.size().y / 2.0, galley);
+    let more = icon_button_in(ui, look, "chevron-down", more, MORE, rect.shrink2(vec2(5.0, 0.0)), rect.top() + 5.0);
+    (r, more)
+}
+
+/// A button that opens a menu and shows what is chosen now: `paint` draws it in the room beside
+/// the chevron. `name` is what it is called.
+pub(crate) fn preview_button(ui: &mut Ui, look: &Look, name: &str, paint: impl FnOnce(&egui::Painter, egui::Rect)) -> Response {
+    let rtl = crate::rtl::flows(ui);
+    let (rect, r) = ui.allocate_exact_size(vec2(76.0, 28.0), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    card_fill(ui, look, rect, &r);
+    let size = vec2(40.0, 18.0);
+    let at = egui::Rect::from_min_size(egui::pos2(crate::rtl::lead_left(rtl, rect, 6.0, size.x), rect.center().y - size.y / 2.0), size);
+    paint(ui.painter(), at);
+    icon_at(ui, !rtl, rect, 6.0, rect.center().y, "chevron-down", ndl(look.palette.text_secondary));
+    r
 }
 
 /// Paints a card that is a button: its fill says whether it is hovered or pressed, and a ring
