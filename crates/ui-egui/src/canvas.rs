@@ -100,6 +100,12 @@ fn canvas_scroll_style() -> egui::style::ScrollStyle {
     egui::style::ScrollStyle { bar_width: SCROLLBAR - solid.bar_inner_margin - solid.bar_outer_margin, ..solid }
 }
 
+/// Where the document's scroll bars travel: they end short of the island's rounded corners, which
+/// are painted over the pages (`theme::round_island_corners`) and would hide the thumb's end.
+fn canvas_bar_rect(area: Rect) -> Rect {
+    area.shrink(crate::theme::ISLAND_RADIUS.max(SCROLLBAR))
+}
+
 /// The document's scroll bar thumb (#5746): egui paints a solid bar's track in
 /// `extreme_bg_color` and its thumb in the widget fills, which our palette sets alike (`input`), so
 /// the thumb would vanish into its track. Grey at rest, darker (lighter in the dark theme) under
@@ -1658,6 +1664,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     canvas_scroll_thumb(ui_area.visuals_mut(), &t);
     let mut ime_geometry: Option<(Rect, Rect)> = None;
     let mut ime_interrupt = false;
+    let scroll_area = scroll_area.scroll_bar_rect(canvas_bar_rect(area));
     let out = scroll_area.show_viewport(&mut ui_area, |ui, viewport| {
         ui.set_style(inherited);
         origin = ui.min_rect().min - viewport.min.to_vec2();
