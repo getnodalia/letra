@@ -2747,6 +2747,51 @@ fn control_wheel_scrolls_the_canvas() {
     assert_eq!(v["ok"], false, "y is required: {v}");
 }
 
+/// The document's scroll bar thumb ends short of the island's rounded corner, which is painted
+/// over the pages and used to hide it.
+#[test]
+fn the_document_scroll_bar_thumb_clears_the_island_corner() {
+    let ctx = egui::Context::default();
+    let mut a = app();
+    for _ in 0..3 {
+        a.run("insert.pageBreak", json!({})).unwrap();
+    }
+    a.run("caret.docStart", json!({})).unwrap();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+    let mut t = 0.0;
+    let mut frame = |a: &mut WordApp| {
+        t += 1.0 / 60.0;
+        let mut input = egui::RawInput { time: Some(t), screen_rect: Some(screen), ..Default::default() };
+        a.raw_input_hook(&ctx, &mut input);
+        let mut out = ctx.run_ui(input, |ui| {
+            a.logic(ui.ctx());
+            a.ui(ui);
+        });
+        let shapes = std::mem::take(&mut out.shapes);
+        out.drop_without_applying_deltas();
+        shapes
+    };
+    for _ in 0..3 {
+        frame(&mut a);
+    }
+    a.canvas.scroll_request = Some(egui::vec2(0.0, f32::MAX));
+    let mut shapes = Vec::new();
+    for _ in 0..30 {
+        shapes = frame(&mut a);
+    }
+    let area = a.canvas.canvas_rect.unwrap();
+    let thumb_fill = theme::Tokens::get(&ctx).border_strong;
+    let thumb = shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.fill == thumb_fill && r.rect.width() <= 16.0 && r.rect.right() > area.right() - 16.0 => Some(r.rect),
+            _ => None,
+        })
+        .max_by(|a, b| a.bottom().total_cmp(&b.bottom()))
+        .expect("the vertical scroll bar thumb");
+    assert!(thumb.bottom() <= area.bottom() - theme::ISLAND_RADIUS, "thumb {thumb:?} runs into the corner of {area:?}");
+}
+
 /// Issue #123: zoomed out, pages sit side by side, and clicks map to the page under the pointer.
 #[test]
 fn zoomed_out_pages_sit_side_by_side_and_clicks_land_on_them() {
