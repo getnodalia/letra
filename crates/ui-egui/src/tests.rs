@@ -763,8 +763,9 @@ fn windows_caption_buttons_sit_at_the_right_of_the_title_bar() {
     assert_eq!(crate::window_controls::reserved(h.state()), nodalia_caption::WIDTH);
     let close = h.get_by_label("Close").rect();
     // Flush with the corner of the window.
-    assert_eq!(close.right(), 1440.0);
-    assert_eq!(close.size(), egui::vec2(nodalia_caption::BUTTON_WIDTH, 44.0));
+    assert_eq!(close.right_top(), egui::pos2(1440.0, 0.0));
+    // The test harness pads the 44 pt title bar by 8 pt; the buttons repeat that padding below it.
+    assert_eq!(close.size(), egui::vec2(nodalia_caption::BUTTON_WIDTH, 44.0 + 2.0 * 8.0));
     assert!(h.get_by_label("Maximize").rect().right() == close.left());
 }
 
