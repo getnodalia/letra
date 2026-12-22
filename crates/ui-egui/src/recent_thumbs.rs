@@ -96,7 +96,7 @@ mod tests {
         let drawn = render(&path).expect("a thumbnail");
         assert_eq!(drawn.width.max(drawn.height), thumbs::SIZE);
         assert!(drawn.height > drawn.width, "a portrait page");
-        let ink = drawn.rgba.chunks_exact(4).filter(|p| p[0] < 200).count();
+        let ink = drawn.rgba.as_chunks::<4>().0.iter().filter(|p| p[0] < 200).count();
         assert!(ink > 200, "text and pictures, not a blank page: {ink}");
 
         let junk = dir.join("junk.docx");
