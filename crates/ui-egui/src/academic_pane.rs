@@ -4,15 +4,13 @@
 //! cross-references to nothing, headings that skip a level, template text left in place…), each
 //! finding a jump and, where there is one, a fix.
 
-use egui::accesskit::Role;
-use egui::{Color32, Response, Sense, Ui, WidgetInfo, vec2};
-use nodalia_theme::for_egui::control_fills;
+use egui::{Ui, vec2};
 use nodalia_theme::office::Look;
 use nodalia_theme::office_chrome;
 use serde_json::{Value, json};
 
 use crate::WordApp;
-use crate::theme::{ndl, regular, semibold};
+use crate::pane_parts::{BUTTON_HEIGHT, Finding, SECTION_GAP, groups, heading, in_order, note, quiet_button};
 
 /// The format presets: engine id, name and what it sets, in the order they are offered.
 fn presets() -> [(&'static str, String, String); 4] {
@@ -43,7 +41,7 @@ struct Asked {
     /// A command and its params.
     run: Option<(&'static str, Value)>,
     /// A finding to go to, and its action when that was pressed.
-    jump: Option<(Value, Option<Value>)>,
+    jump: Option<Finding>,
 }
 
 /// References › Academic: format, polish and check.
@@ -79,10 +77,6 @@ pub fn academic(app: &mut WordApp, ui: &mut Ui) {
         }
     }
 }
-
-/// The room between two sections; there are no rules between them.
-const SECTION_GAP: f32 = 18.0;
-const BUTTON_HEIGHT: f32 = 32.0;
 
 /// The style guide, what it sets, and the button that applies it.
 fn format_section(ui: &mut Ui, look: &Look, choice: &mut Choice, asked: &mut Asked) {
@@ -140,165 +134,8 @@ fn check_section(ui: &mut Ui, look: &Look, findings: &[Value], asked: &mut Asked
         in_order(ui, look, tl!("Nothing to fix: citations, references and headings are in order."));
         return;
     }
-    let p = &look.palette;
-    let groups = [
-        ("error", tl!("Errors ({n})"), "error", p.status_danger_fg),
-        ("warning", tl!("Warnings ({n})"), "warning", p.status_warning_fg),
-        ("tip", tl!("Tips ({n})"), "info", p.status_info_fg),
-    ];
-    for (kind, title, icon, ink) in groups {
-        let group: Vec<&Value> = rest.iter().copied().filter(|f| f["kind"] == kind).collect();
-        if group.is_empty() {
-            continue;
-        }
-        let title = crate::i18n::fmt(title, &[("n", &group.len().to_string())]);
-        let id = ui.make_persistent_id(("academic", kind));
-        let mut open = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, kind != "tip");
-        if group_header(ui, look, icon, ndl(ink), &title, open.is_open()).clicked() {
-            open.toggle(ui);
-        }
-        open.show_body_unindented(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            for (k, finding) in group.into_iter().enumerate() {
-                ui.push_id(k, |ui| {
-                    if let Some(action) = card(ui, look, finding) {
-                        asked.jump = Some((finding.clone(), action));
-                    }
-                });
-            }
-        });
-        ui.add_space(4.0);
-    }
-}
-
-fn heading(ui: &mut Ui, look: &Look, text: &str) -> Response {
-    let r = ui.label(egui::RichText::new(text).font(semibold(13.5)).color(ndl(look.palette.text_primary)));
-    ui.add_space(2.0);
-    r
-}
-
-fn note(ui: &mut Ui, look: &Look, text: &str) {
-    ui.label(egui::RichText::new(text).font(regular(12.0)).color(ndl(look.palette.text_secondary)));
-}
-
-/// A line that says all is well, with a tick.
-fn in_order(ui: &mut Ui, look: &Look, text: &str) {
-    let p = &look.palette;
-    let rtl = crate::rtl::flows(ui);
-    let width = ui.available_width();
-    let galley = ui.painter().layout(text.to_string(), regular(12.0), ndl(p.text_secondary), (width - 24.0).max(20.0));
-    let (rect, r) = ui.allocate_exact_size(vec2(width, galley.size().y.max(18.0)), Sense::hover());
-    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
-    icon_at(ui, rtl, rect, 0.0, rect.top() + 8.0, "check", ndl(p.status_success_fg));
-    text_at(ui, rtl, rect, 24.0, rect.top(), galley);
-}
-
-/// A button filled a step off the panel, no outline.
-fn quiet_button(ui: &mut Ui, look: &Look, text: &str, width: f32, height: f32) -> Response {
-    ui.scope(|ui| {
-        office_chrome::dialog_style(ui, &look.palette);
-        let [rest, hover, pressed] = control_fills(&look.palette).map(ndl);
-        let w = &mut ui.visuals_mut().widgets;
-        w.inactive.weak_bg_fill = rest;
-        w.hovered.weak_bg_fill = hover;
-        w.active.weak_bg_fill = pressed;
-        ui.add_sized(vec2(width, height), egui::Button::new(egui::RichText::new(text).font(semibold(12.5))).truncate())
-    })
-    .inner
-}
-
-/// The row that opens and closes a group: its icon in its colour, its name and count, a chevron.
-fn group_header(ui: &mut Ui, look: &Look, icon: &str, ink: Color32, title: &str, open: bool) -> Response {
-    let p = &look.palette;
-    let rtl = crate::rtl::flows(ui);
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-    r.widget_info(|| WidgetInfo::selected(Role::Button, true, open, title));
-    if r.hovered() || r.has_focus() {
-        ui.painter().rect_filled(rect, RADIUS, ndl(control_fills(p)[0]));
-    }
-    icon_at(ui, rtl, rect, 6.0, rect.center().y, icon, ink);
-    let galley = ui.painter().layout_no_wrap(title.to_string(), semibold(12.5), ndl(p.text_primary));
-    let top = rect.center().y - galley.size().y / 2.0;
-    text_at(ui, rtl, rect, 30.0, top, galley);
-    icon_at(ui, !rtl, rect, 6.0, rect.center().y, if open { "chevron-up" } else { "chevron-down" }, ndl(p.text_secondary));
-    r
-}
-
-/// The corners of a card and of a group's row.
-const RADIUS: f32 = 8.0;
-/// The room inside a card.
-const CARD_PAD: f32 = 10.0;
-
-/// One finding: what it says, how to put it right and, where there is one, its action. A press on
-/// the card goes to the text (`Some(None)`), one on the action also runs it (`Some(Some(action))`).
-fn card(ui: &mut Ui, look: &Look, finding: &Value) -> Option<Option<Value>> {
-    let p = &look.palette;
-    let rtl = crate::rtl::flows(ui);
-    let width = ui.available_width();
-    let inner = (width - 2.0 * CARD_PAD).max(20.0);
-    let message = message(finding);
-    let text = ui.painter().layout(message.clone(), regular(12.5), ndl(p.text_primary), inner);
-    let fix = fix_text(finding).map(|fix| ui.painter().layout(fix, regular(11.5), ndl(p.text_secondary), inner));
-    let action = finding.get("action").filter(|a| a.is_object()).and_then(|a| Some((a, a["label"].as_str()?)));
-    let action_height = 26.0;
-
-    let mut height = 2.0 * CARD_PAD + text.size().y;
-    height += fix.as_ref().map_or(0.0, |g| g.size().y + 3.0);
-    height += action.map_or(0.0, |_| action_height + 8.0);
-    let (rect, r) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &message));
-    let [rest, hover, pressed] = control_fills(p).map(ndl);
-    let fill = if r.is_pointer_button_down_on() {
-        pressed
-    } else if r.hovered() {
-        hover
-    } else {
-        rest
-    };
-    ui.painter().rect_filled(rect, RADIUS, fill);
-    if r.has_focus() {
-        ui.painter().rect_stroke(rect, RADIUS, egui::Stroke::new(1.5, ndl(p.border_focus)), egui::StrokeKind::Inside);
-    }
-    let mut y = rect.top() + CARD_PAD;
-    y = text_at(ui, rtl, rect, CARD_PAD, y, text);
-    if let Some(fix) = fix {
-        y = text_at(ui, rtl, rect, CARD_PAD, y + 3.0, fix);
-    }
-    let mut asked = r.clicked().then_some(None);
-    if let Some((action, label)) = action {
-        let label = tl!(label);
-        let wide = ui.painter().layout_no_wrap(label.to_string(), semibold(12.5), Color32::WHITE).size().x + 24.0;
-        let size = vec2(wide.min(inner), action_height);
-        let at = egui::Rect::from_min_size(egui::pos2(crate::rtl::lead_left(rtl, rect, CARD_PAD, size.x), y + 8.0), size);
-        // On the card, whose fill is the buttons' own, the button is the panel's colour.
-        let button = egui::Button::new(egui::RichText::new(label).font(semibold(12.5)))
-            .truncate()
-            .fill(ndl(p.surface_panel))
-            .stroke(egui::Stroke::NONE)
-            .corner_radius(6.0)
-            .min_size(size);
-        if ui.put(at, button).clicked() {
-            asked = Some(Some(action.clone()));
-        }
-    }
-    asked
-}
-
-/// Paints `galley` `inset` in from the side reading starts from. Returns its bottom.
-fn text_at(ui: &Ui, rtl: bool, rect: egui::Rect, inset: f32, top: f32, galley: std::sync::Arc<egui::Galley>) -> f32 {
-    let size = galley.size();
-    let x = crate::rtl::lead_left(rtl, rect, inset, size.x);
-    ui.painter().galley(egui::pos2(x, top), galley, Color32::PLACEHOLDER);
-    top + size.y
-}
-
-/// Paints NDL's icon `name`, 16 pt, `inset` in from the side reading starts from.
-fn icon_at(ui: &Ui, rtl: bool, rect: egui::Rect, inset: f32, y: f32, name: &str, ink: Color32) {
-    const SIDE: f32 = 16.0;
-    let x = crate::rtl::lead_left(rtl, rect, inset, SIDE);
-    if let Some(icon) = nodalia_theme::icons::get(name) {
-        let at = egui::Rect::from_min_size(egui::pos2(x, y - SIDE / 2.0), egui::Vec2::splat(SIDE));
-        nodalia_theme::icons::paint(ui.painter(), at, icon, nodalia_theme::icons::Style::bold(ink));
+    if let Some(jump) = groups(ui, look, "academic", &rest, |f| (message(f), fix_text(f))) {
+        asked.jump = Some(jump);
     }
 }
 
@@ -368,6 +205,7 @@ fn fix_text(f: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
 
     fn harness(app: WordApp) -> egui_kittest::Harness<'static, WordApp> {

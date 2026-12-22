@@ -188,9 +188,7 @@ fn nav_row(ui: &mut Ui, icon: &str, label: &str, row: Row) -> egui::Response {
         t.text
     };
     let glyph = Rect::from_center_size(pos2(crate::rtl::lead_x(rtl, r, 22.0), r.center().y), vec2(18.0, 18.0));
-    if !icons::paint_ndl(ui.painter(), glyph, icon, ink) {
-        icons::paint(ui.painter(), glyph, icon, ink, ink);
-    }
+    icons::paint_glyph(ui.painter(), glyph, icon, ink);
     let font = if row.selected { semibold(14.0) } else { regular(14.0) };
     ui.painter().text(pos2(crate::rtl::lead_x(rtl, r, 42.0), r.center().y), crate::rtl::lead_center(rtl), label, font, ink);
     if let Some(letter) = row.keytip {
@@ -1001,11 +999,13 @@ fn info_properties(app: &mut WordApp, ui: &mut Ui, info: &serde_json::Value) {
     ui.add_space(18.0);
     ui.label(egui::RichText::new(tl!("Protect Document")).font(semibold(15.0)));
     let encrypted = info.get("encrypted").and_then(|v| v.as_bool()).unwrap_or(false);
-    ui.label(if encrypted {
+    let note = if encrypted {
         tl!("A password is required to open this document.")
     } else {
         tl!("Anyone can open this document. Encrypt it with a password to keep it private.")
-    });
+    };
+    // A column justifies what is in it, which stretches the spaces of a note that wraps.
+    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| ui.label(note));
     ui.horizontal(|ui| {
         let label = if encrypted { tl!("Change Password…") } else { tl!("Encrypt with Password…") };
         if quiet(ui, "lock", label).clicked() {

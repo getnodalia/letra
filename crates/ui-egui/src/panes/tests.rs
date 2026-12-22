@@ -542,6 +542,65 @@ fn a_long_comment_card_keeps_its_buttons_and_the_next_card_in_view() {
     assert!(go_to.iter().all(|r| r.max.y < 900.0), "both cards' buttons are in view: {go_to:?}");
 }
 
+/// A comment and the replies to it are one card: it is gone to, answered and resolved once, and
+/// each text has its own Delete.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_thread_is_one_card_with_one_set_of_actions() {
+    use egui_kittest::kittest::Queryable;
+
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Alpha Beta")), crate::Services::default());
+    app.run("select.text", serde_json::json!({"text": "Alpha"})).unwrap();
+    app.run("review.newComment", serde_json::json!({"text": "First"})).unwrap();
+    let first = app.run("review.comments", serde_json::json!({})).unwrap()[0]["id"].clone();
+    app.run("select.text", serde_json::json!({"text": "Beta"})).unwrap();
+    app.run("review.newComment", serde_json::json!({"text": "Second"})).unwrap();
+    app.run("review.reply", serde_json::json!({"id": first, "text": "Answer"})).unwrap();
+    app.run("view.commentsPane", serde_json::json!({"value": true})).unwrap();
+    let mut h = pane_harness(app);
+    for (label, n) in [("Go to", 2), ("Reply", 2), ("Resolve", 2), ("Delete", 3)] {
+        assert_eq!(h.get_all_by_label(label).count(), n, "{label}");
+    }
+    let top = |h: &egui_kittest::Harness<'static, crate::WordApp>, text: &str| {
+        // Its balloon beside the page has the same text; the pane is the one further right.
+        h.get_all_by_value(text).map(|n| n.rect()).max_by(|a, b| a.left().total_cmp(&b.left())).expect("the comment's text")
+    };
+    let (a, answer, b) = (top(&h, "First"), top(&h, "Answer"), top(&h, "Second"));
+    assert!(a.bottom() < answer.top() && answer.bottom() < b.top(), "the reply is under its comment: {a:?} {answer:?} {b:?}");
+    assert!(answer.left() > a.left() + 8.0, "and set in from it");
+    // Reply opens the field at the end of the same card.
+    h.get_all_by_label("Reply").next().unwrap().click();
+    h.run_steps(3);
+    h.input_mut().events.push(egui::Event::Text("Another".into()));
+    h.run_steps(2);
+    let reply = h.get_all_by_value("Another").map(|n| n.rect()).next().expect("the reply is being written");
+    assert!(answer.bottom() < reply.top() && reply.bottom() < b.top(), "the field ends the card: {reply:?}");
+}
+
+/// A clipboard card pastes on a press anywhere in it, not only on its text.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_clipboard_card_pastes_wherever_it_is_pressed() {
+    use egui_kittest::kittest::Queryable;
+
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hi")), crate::Services::default());
+    app.run("select.all", serde_json::json!({})).unwrap();
+    app.run("edit.copy", serde_json::json!({})).unwrap();
+    app.run("caret.docEnd", serde_json::json!({})).unwrap();
+    app.run("edit.clipboardPane", serde_json::json!({"value": true})).unwrap();
+    let mut h = pane_harness(app);
+    let card = h.get_by_role_and_label(egui::accesskit::Role::Button, "Hi").rect();
+    assert!(card.width() > 200.0, "the card is the pane's width: {card:?}");
+    let at = egui::pos2(card.center().x, card.bottom() - 3.0);
+    h.hover_at(at);
+    h.run_steps(1);
+    h.drag_at(at);
+    h.run_steps(1);
+    h.drop_at(at);
+    h.run_steps(2);
+    assert_eq!(h.state().session.doc.plain_text(letra_doc::StoryRef::Body).matches("Hi").count(), 2);
+}
+
 /// #4753: the Styles pane's scroll bar has a column of its own, so with the pointer over it the
 /// "a" and "¶" markers at the right of each row stay clear of it; its handle still shows, light
 /// or dark.

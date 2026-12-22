@@ -6,50 +6,20 @@ use letra_doc::Pos;
 use serde_json::{Value, json};
 
 use crate::WordApp;
-use crate::theme::{regular, semibold};
+use crate::pane_parts::{groups, in_order};
 
 /// Review › Check Accessibility: the findings for the document as it is now.
 pub fn accessibility(app: &mut WordApp, ui: &mut Ui) {
     let issues = issues(app, ui);
+    let look = crate::backstage::look(ui);
     if issues.is_empty() {
-        ui.label(egui::RichText::new(tl!("No accessibility issues found.")).weak());
+        in_order(ui, &look, tl!("No accessibility issues found."));
         return;
     }
-    let mut picked: Option<(Value, Option<Value>)> = None;
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        for (kind, title) in [("error", "Errors ({n})"), ("warning", "Warnings ({n})"), ("tip", "Tips ({n})")] {
-            let group: Vec<&Value> = issues.iter().filter(|i| i["kind"] == kind).collect();
-            if group.is_empty() {
-                continue;
-            }
-            let heading = crate::i18n::fmt(tl!(title), &[("n", &group.len().to_string())]);
-            egui::CollapsingHeader::new(egui::RichText::new(heading).font(semibold(13.0))).id_salt(("a11y", kind)).default_open(true).show(
-                ui,
-                |ui| {
-                    for (k, i) in group.into_iter().enumerate() {
-                        ui.push_id(k, |ui| {
-                            let text = i["issue"].as_str().unwrap_or("");
-                            let r = ui.add(egui::Button::new(egui::RichText::new(text).font(regular(12.5))).frame(false).wrap());
-                            if let Some(fix) = i["fix"].as_str() {
-                                ui.label(egui::RichText::new(fix).small().weak());
-                            }
-                            if r.clicked() {
-                                picked = Some((i.clone(), None));
-                            }
-                            if let Some(a) = i.get("action").filter(|a| a.is_object())
-                                && let Some(label) = a["label"].as_str()
-                                && ui.small_button(tl!(label)).clicked()
-                            {
-                                picked = Some((i.clone(), Some(a.clone())));
-                            }
-                            ui.add_space(4.0);
-                        });
-                    }
-                },
-            );
-        }
-    });
-    if let Some((issue, action)) = picked {
+    let all: Vec<&Value> = issues.iter().collect();
+    let pressed =
+        egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| groups(ui, &look, "a11y", &all, |i| (message(i), fix_text(i)))).inner;
+    if let Some((issue, action)) = pressed {
         go_to(app, &issue);
         if let Some(a) = action
             && let Some(cmd) = a["command"].as_str()
@@ -57,6 +27,51 @@ pub fn accessibility(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run(cmd, a.get("params").cloned().unwrap_or_else(|| json!({})));
         }
     }
+}
+
+/// What an issue says, in the interface language. The engine's `issue` is English for scripts.
+fn message(i: &Value) -> String {
+    let arg = |k: &str| i["args"][k].as_str().map(str::to_string).or_else(|| i["args"][k].as_u64().map(|n| n.to_string())).unwrap_or_default();
+    let with = |t: &str, pairs: &[(&str, &str)]| crate::i18n::fmt(t, pairs);
+    match i["rule"].as_str().unwrap_or("") {
+        "altText" if i["what"] == "chart" => tl!("Chart or diagram has no alternative text").into(),
+        "altText" => tl!("Missing alternative text").into(),
+        "floating" => tl!("Object isn't in line with text, so its reading order is unclear").into(),
+        "headingOrder" => with(tl!("Heading {level} follows Heading {after}"), &[("level", &arg("level")), ("after", &arg("after"))]),
+        "linkText" => tl!("Link text \"click here\" isn't descriptive").into(),
+        "docTitle" => tl!("The document has no title in its properties").into(),
+        "blankParagraphs" => with(tl!("{n} empty paragraphs in a row"), &[("n", &arg("n"))]),
+        "contrast" => with(tl!("Text is hard to read: contrast {ratio}:1, {need}:1 needed"), &[("ratio", &arg("ratio")), ("need", &arg("need"))]),
+        "tableAltText" => tl!("Table has no alternative text").into(),
+        "tableHeader" => tl!("Table has no header row").into(),
+        "blankRow" => with(tl!("Row {n} of a table is empty: it looks like spacing"), &[("n", &arg("n"))]),
+        "blankColumn" => with(tl!("Column {n} of a table is empty: it looks like spacing"), &[("n", &arg("n"))]),
+        "mergedCells" => tl!("Table has merged cells, which screen readers can lose track of").into(),
+        _ => i["issue"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+/// How to put an issue right, in the interface language and without the command names that the
+/// engine's `fix` gives scripts.
+fn fix_text(i: &Value) -> Option<String> {
+    Some(
+        match i["rule"].as_str()? {
+            "altText" => tl!("Describe it in the Alt Text pane, or mark it as decorative"),
+            "floating" => tl!("Place it in line with text with Layout > Wrap Text"),
+            "headingOrder" => tl!("Use the next level down, so the outline has no gap"),
+            "linkText" => tl!("Say where the link goes"),
+            "docTitle" => tl!("Set it in File > Info"),
+            "blankParagraphs" => tl!("Use the spacing before or after a paragraph, or a page break"),
+            "contrast" => tl!("Use a darker or lighter text colour, or change the shading behind it"),
+            "tableAltText" => tl!("Give it a title or a description in the Alt Text pane"),
+            "tableHeader" => tl!("Repeat the first row as a header row"),
+            "blankRow" => tl!("Delete the row and use cell margins or spacing instead"),
+            "blankColumn" => tl!("Delete the column and use cell margins instead"),
+            "mergedCells" => tl!("Split the merged cells with Table Layout > Merge"),
+            _ => return i["fix"].as_str().map(str::to_string),
+        }
+        .to_string(),
+    )
 }
 
 /// The checker's findings, kept until the document changes.
@@ -163,12 +178,12 @@ mod tests {
     use egui::accesskit::Role;
     use egui_kittest::kittest::{NodeT, Queryable};
 
-    fn harness(app: WordApp) -> egui_kittest::Harness<'static, WordApp> {
+    fn harness(app: WordApp, pane: fn(&mut WordApp, &mut Ui)) -> egui_kittest::Harness<'static, WordApp> {
         let mut fonts = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(400.0, 400.0)).build_ui_state(
             move |ui, app: &mut WordApp| {
                 if fonts {
-                    alt_text(app, ui);
+                    pane(app, ui);
                 } else {
                     crate::theme::install_fonts_for(ui.ctx(), false);
                     fonts = true;
@@ -184,7 +199,7 @@ mod tests {
     fn object_description_is_named_commits_and_disables_when_decorative() {
         let mut app = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), crate::Services::default());
         app.run("insert.shape", json!({"kind": "ellipse"})).unwrap();
-        let mut h = harness(app);
+        let mut h = harness(app, alt_text);
         h.get_by_role_and_label(Role::MultilineTextInput, "Description:").click();
         h.run_steps(2);
         h.get_by_role_and_label(Role::MultilineTextInput, "Description:").type_text("A green circle");
@@ -202,7 +217,7 @@ mod tests {
     fn table_title_and_description_are_named_and_commit_independently() {
         let mut app = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), crate::Services::default());
         app.run("insert.table", json!({"rows": 1, "cols": 1})).unwrap();
-        let mut h = harness(app);
+        let mut h = harness(app, alt_text);
         h.get_by_role_and_label(Role::TextInput, "Title:").click();
         h.run_steps(2);
         h.get_by_role_and_label(Role::TextInput, "Title:").type_text("Prices");
@@ -221,5 +236,23 @@ mod tests {
         let table = app.session.doc.table(focus.story, &path).unwrap();
         assert_eq!(table.props.caption.as_deref(), Some("Prices"));
         assert_eq!(table.props.description.as_deref(), Some("Prices by year"));
+    }
+
+    /// The pane says how to put an issue right in the person's words, never with a command's
+    /// name, and the table's own action opens the pane where it is described.
+    #[test]
+    fn issues_name_no_commands_and_lead_to_their_fix() {
+        let mut app = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), crate::Services::default());
+        app.run("insert.table", json!({"rows": 2, "cols": 2})).unwrap();
+        for issue in letra_engine::cmd::accessibility::check(&app.session.doc) {
+            let fix = fix_text(&issue).unwrap_or_default();
+            assert!(!fix.is_empty() && !fix.contains('.') && !fix.contains('{'), "{issue}: {fix}");
+            assert!(!message(&issue).contains('{'), "{issue}");
+        }
+        let mut h = harness(app, accessibility);
+        assert!(!h.state().session.view.alt_text_pane);
+        h.get_by_label("Alt Text").click();
+        h.run_steps(2);
+        assert!(h.state().session.view.alt_text_pane, "the action opened the Alt Text pane");
     }
 }

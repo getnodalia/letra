@@ -1,66 +1,116 @@
-use super::{BTreeMap, StoryRef, Stroke, Tokens, Ui, Value, WordApp, json, regular, semibold};
+use nodalia_theme::office::Look;
+use nodalia_theme::office_chrome;
 
-/// Draws the Comments pane: New Comment and scrollable comment and reply cards with edit, go-to,
-/// reply, resolve or reopen, and delete actions.
+use super::{BTreeMap, StoryRef, Tokens, Ui, Value, WordApp, json, regular, semibold, vec2};
+use crate::pane_parts::{BUTTON_HEIGHT, filled_card, icon_button};
+use crate::theme::ndl;
+
+/// Draws the Comments pane: New Comment, then a card per comment with its text, its actions and
+/// the replies to it.
 pub(super) fn comments(app: &mut WordApp, ui: &mut Ui) {
-    if crate::widgets::icon_text_button(ui, "newComment", tl!("New Comment"), regular(12.5)).clicked() {
+    let look = crate::backstage::look(ui);
+    let new = office_chrome::primary_button(&look.palette, tl!("New Comment")).wrap_mode(egui::TextWrapMode::Truncate);
+    let enabled = crate::widgets::enabled(app, "review.newComment");
+    let new = ui.add_enabled_ui(enabled, |ui| ui.add_sized(vec2(ui.available_width(), BUTTON_HEIGHT), new)).inner;
+    if new.clicked() {
         let _ = app.run("review.newComment", json!({"text": ""}));
     }
-    ui.separator();
+    ui.add_space(6.0);
     let list = app.session.run("review.comments", &json!({})).unwrap_or_default();
-    let t = Tokens::get(ui.ctx());
-    // Comment ids are the document's own; another window's document has the same ones.
-    let document = app.session.document_id();
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        for c in list.as_array().cloned().unwrap_or_default() {
-            let id = c.get("id").and_then(Value::as_u64).unwrap_or(0);
-            let reply = c.get("parent").is_some_and(|p| !p.is_null());
-            let when = u32::try_from(id).ok().and_then(|i| app.session.doc.comments.get(&i)).map(crate::local_time::comment_time).unwrap_or_default();
-            egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.border)).corner_radius(6).inner_margin(8).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if reply {
-                    ui.add_space(0.0);
+    let list = list.as_array().cloned().unwrap_or_default();
+    let id = |c: &Value| c.get("id").and_then(Value::as_u64).unwrap_or(0);
+    // A reply whose comment is gone stands on its own.
+    let parent = |c: &Value| c.get("parent").and_then(Value::as_u64).filter(|p| list.iter().any(|c| id(c) == *p));
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for c in list.iter().filter(|c| parent(c).is_none()) {
+            filled_card(ui, &look, |ui| {
+                // The text is part of the card until it is being written in.
+                ui.visuals_mut().text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
+                comment(app, ui, &look, c, false);
+                for reply in list.iter().filter(|r| parent(r) == Some(id(c))) {
+                    ui.add_space(4.0);
+                    let mut inset = egui::Margin::ZERO;
+                    *(if crate::rtl::flows(ui) { &mut inset.right } else { &mut inset.left }) = REPLY_INDENT;
+                    egui::Frame::NONE.inner_margin(inset).show(ui, |ui| comment(app, ui, &look, reply, true));
                 }
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(c.get("author").and_then(Value::as_str).unwrap_or("")).font(semibold(12.0)));
-                    ui.label(egui::RichText::new(when).small().weak());
-                    if c.get("resolved").and_then(Value::as_bool).unwrap_or(false) {
-                        ui.label(egui::RichText::new(tl!("Resolved")).small().color(t.green));
-                    }
-                });
-                // Editable comment text (one undo step per edit, like the balloons).
-                comment_editor(app, ui, id as u32, None, false);
-                let open_key = egui::Id::unique(("comment_reply_open", document, id));
-                let mut replying = ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
-                ui.horizontal(|ui| {
-                    if ui.small_button(tl!("Go to")).clicked()
-                        && let Some(a) = c.get("anchor").filter(|a| !a.is_null())
-                    {
-                        let _ = app.run("caret.set", json!({"pos": a}));
-                    }
-                    if ui.small_button(tl!("Reply")).clicked() {
-                        replying = true;
-                        ui.data_mut(|d| d.insert_temp(open_key, true));
-                        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("comment_reply_focus", document, id)), true));
-                    }
-                    let resolved = c.get("resolved").and_then(Value::as_bool).unwrap_or(false);
-                    if ui.small_button(if resolved { tl!("Reopen") } else { tl!("Resolve") }).clicked() {
-                        let _ = app.run("review.resolveComment", json!({"id": id}));
-                    }
-                    if ui.small_button(tl!("Delete")).clicked() {
-                        let _ = app.run("review.deleteComment", json!({"id": id}));
-                    }
-                });
-                if replying {
-                    let focus = ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique(("comment_reply_focus", document, id)))).unwrap_or(false);
-                    if reply_editor(app, ui, id as u32, None, focus) {
-                        ui.data_mut(|d| d.remove::<bool>(open_key));
-                    }
-                }
+                reply_field(app, ui, id(c));
             });
-            ui.add_space(6.0);
         }
     });
+}
+
+/// How far in from its comment a reply starts.
+const REPLY_INDENT: i8 = 14;
+/// The room a text field keeps at each side of its text.
+const FIELD_MARGIN: i8 = 8;
+/// The side of the bin that deletes a comment.
+const BIN: f32 = 24.0;
+
+/// One comment or reply: who and when, its text (editable, one undo step per edit, like the
+/// balloons) and what can be done with it. Going to the text, replying and resolving are the
+/// thread's, so only its first comment has them.
+fn comment(app: &mut WordApp, ui: &mut Ui, look: &Look, c: &Value, reply: bool) {
+    let id = c.get("id").and_then(Value::as_u64).unwrap_or(0);
+    let resolved = c.get("resolved").and_then(Value::as_bool).unwrap_or(false);
+    let when = u32::try_from(id).ok().and_then(|i| app.session.doc.comments.get(&i)).map(crate::local_time::comment_time).unwrap_or_default();
+    let top = ui.cursor().top();
+    // The name and the date leave room for the bin at the end of their row.
+    let room = (ui.available_width() - BIN).max(40.0);
+    let remove = icon_button(ui, look, "delete", tl!("Delete"), BIN, top - 3.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.set_max_width(room);
+        ui.label(egui::RichText::new(c.get("author").and_then(Value::as_str).unwrap_or("")).font(semibold(12.5)));
+        ui.label(egui::RichText::new(when).font(regular(11.5)).color(ndl(look.palette.text_secondary)));
+        if resolved && !reply {
+            ui.label(egui::RichText::new(tl!("Resolved")).font(semibold(11.5)).color(ndl(look.palette.status_success_fg)));
+        }
+    });
+    // The field's own margin goes into the card's, so its text lines up with the name.
+    let out = egui::Margin::symmetric(-FIELD_MARGIN, 0);
+    egui::Frame::NONE.inner_margin(out).show(ui, |ui| comment_editor(app, ui, id as u32, None, false));
+    if !reply {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tl!("Go to")).clicked()
+                && let Some(a) = c.get("anchor").filter(|a| !a.is_null())
+            {
+                let _ = app.run("caret.set", json!({"pos": a}));
+            }
+            if ui.button(tl!("Reply")).clicked() {
+                let [open, focus] = reply_keys(app, id);
+                ui.data_mut(|d| {
+                    d.insert_temp(open, true);
+                    d.insert_temp(focus, true);
+                });
+            }
+            if ui.button(if resolved { tl!("Reopen") } else { tl!("Resolve") }).clicked() {
+                let _ = app.run("review.resolveComment", json!({"id": id}));
+            }
+        });
+    }
+    if remove.clicked() {
+        let _ = app.run("review.deleteComment", json!({"id": id}));
+    }
+}
+
+/// Where the pane remembers that comment `id`'s reply field is open, and that it takes the
+/// keyboard. Comment ids are the document's own; another window's document has the same ones.
+fn reply_keys(app: &WordApp, id: u64) -> [egui::Id; 2] {
+    let document = app.session.document_id();
+    [egui::Id::unique(("comment_reply_open", document, id)), egui::Id::unique(("comment_reply_focus", document, id))]
+}
+
+/// The field for a reply to comment `id`, at the end of its card, once Reply was pressed.
+fn reply_field(app: &mut WordApp, ui: &mut Ui, id: u64) {
+    let [open, focus] = reply_keys(app, id);
+    if !ui.data(|d| d.get_temp::<bool>(open)).unwrap_or(false) {
+        return;
+    }
+    let focus = ui.data_mut(|d| d.remove_temp::<bool>(focus)).unwrap_or(false);
+    ui.visuals_mut().text_edit_bg_color = Some(Tokens::get(ui.ctx()).panel);
+    if reply_editor(app, ui, id as u32, None, focus) {
+        ui.data_mut(|d| d.remove::<bool>(open));
+    }
 }
 
 /// What has been typed in comment and reply fields but not yet written to the document (#1348).
