@@ -6145,7 +6145,8 @@ fn shortcuts_run_after_a_pane_resize() {
     // On the pane's side of the edge: the document's scroll bar lies under its outer half.
     drag(&mut h, edge.center() + egui::vec2(1.5, 0.0), egui::vec2(-40.0, 0.0));
     let width = h.state().ui.styles_pane_width.unwrap_or_default();
-    assert!((width - 290.0).abs() <= 2.0, "the drag widened the docked pane: {width}");
+    // 40 pt wider than the pane's 260 pt.
+    assert!((width - 300.0).abs() <= 2.0, "the drag widened the docked pane: {width}");
     assert!(replace_opens(&mut h), "Ctrl+H runs after the drag");
 
     h.get_by_label("Resize Pane").focus();

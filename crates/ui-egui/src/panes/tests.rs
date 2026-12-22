@@ -258,8 +258,8 @@ fn a_user_bound_f6_runs_its_command() {
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
 fn pane_bodies_fit_the_narrowest_pane() {
-    // 200 pt less the 10 pt body margins and the frame's 1 pt strokes.
-    const BODY: f32 = 178.0;
+    // The narrowest pane less its gaps and margins.
+    const BODY: f32 = 180.0;
     let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hello")), crate::Services::default());
     app.run("select.all", serde_json::json!({})).unwrap();
     app.run("edit.copy", serde_json::json!({})).unwrap();
@@ -293,7 +293,7 @@ fn pane_bodies_fit_the_narrowest_pane() {
                 let width = ui
                     .allocate_ui_with_layout(vec2(BODY, 1200.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_max_width(BODY);
-                        Content { app: &mut *app }.body(ui, &pane);
+                        Content { app: &mut *app, style: None }.body(ui, &pane);
                         ui.min_rect().width()
                     })
                     .inner;
@@ -326,8 +326,8 @@ fn navigation_tabs_fit_the_narrowest_pane_in_every_language() {
         }
     }
     let _english = English;
-    // 200 pt less the 10 pt body margins and the frame's 1 pt strokes.
-    const BODY: f32 = 178.0;
+    // The narrowest pane less its gaps and margins.
+    const BODY: f32 = 180.0;
     let longest = crate::i18n::fixture_lang("x-fixture", "\tHeadings\tÜberschriften\n\tPages\tСтраницы\n\tResults\tEredmények\n");
     let mut widest = Vec::new();
     let mut langs = vec![longest];
@@ -353,7 +353,7 @@ fn navigation_tabs_fit_the_narrowest_pane_in_every_language() {
                 }
                 let r = ui.allocate_ui_with_layout(vec2(BODY, 600.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_max_width(BODY);
-                    Content { app: &mut *app }.body(ui, &Pane::Navigation);
+                    Content { app: &mut *app, style: None }.body(ui, &Pane::Navigation);
                 });
                 seen.set(egui::Rect::from_min_size(r.response.rect.min, vec2(BODY, 600.0)));
             },
@@ -596,4 +596,48 @@ fn the_styles_pane_scroll_bar_leaves_the_style_markers_clear() {
             "{appearance:?}: the handle shows against the track {track:?}: {bars:?}"
         );
     }
+}
+
+/// A docked pane is an island like the ribbon and the page: a whole gap from the window's edge
+/// and from the page, on either side, and its title bar has no strip of its own.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn docked_panes_are_islands_apart_from_the_window_and_the_page() {
+    use egui_kittest::kittest::Queryable;
+    const GAP: f32 = crate::theme::ISLAND_GAP;
+
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hello")), crate::Services::default());
+    app.run("view.navigationPane", serde_json::json!({"value": true})).unwrap();
+    app.run("view.academicPane", serde_json::json!({"value": true})).unwrap();
+    let h = pane_harness(app);
+    let panel = crate::theme::Tokens::get(&h.ctx).panel;
+    let island = |label: &str| {
+        let title = h.get_by_label(label).rect();
+        h.output()
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if r.fill == panel && r.rect.height() > 200.0 && r.rect.contains(title.center()) => {
+                    Some((r.rect, r.corner_radius))
+                }
+                _ => None,
+            })
+            .next()
+            .expect("the pane's island")
+    };
+    // The harness leaves 8 pt around the window's contents.
+    let screen = h.ctx.content_rect().shrink(8.0);
+    let (left, corners) = island("Move Pane: Navigation");
+    let (right, _) = island("Move Pane: Academic");
+    assert_eq!(corners, egui::CornerRadius::same(crate::theme::ISLAND_RADIUS as u8));
+    assert!((left.left() - screen.left() - GAP).abs() < 0.6, "{left:?} in {screen:?}");
+    assert!((screen.right() - right.right() - GAP).abs() < 0.6, "{right:?} in {screen:?}");
+    let page = crate::theme::Tokens::get(&h.ctx).canvas;
+    let page = h.output().shapes.iter().find_map(|c| match &c.shape {
+        egui::Shape::Rect(r) if r.fill == page && r.rect.height() > 200.0 => Some(r.rect),
+        _ => None,
+    });
+    let page = page.expect("the page's island");
+    assert!((page.left() - left.right() - GAP).abs() < 0.6, "{left:?} beside {page:?}");
+    assert!((right.left() - page.right() - GAP).abs() < 0.6, "{page:?} beside {right:?}");
 }

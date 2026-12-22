@@ -4,11 +4,15 @@
 //! cross-references to nothing, headings that skip a level, template text left in place…), each
 //! finding a jump and, where there is one, a fix.
 
-use egui::Ui;
+use egui::accesskit::Role;
+use egui::{Color32, Response, Sense, Ui, WidgetInfo, vec2};
+use nodalia_theme::for_egui::control_fills;
+use nodalia_theme::office::Look;
+use nodalia_theme::office_chrome;
 use serde_json::{Value, json};
 
 use crate::WordApp;
-use crate::theme::{regular, semibold};
+use crate::theme::{ndl, regular, semibold};
 
 /// The format presets: engine id, name and what it sets, in the order they are offered.
 fn presets() -> [(&'static str, String, String); 4] {
@@ -33,87 +37,37 @@ impl Default for Choice {
     }
 }
 
+/// What the writer asked for this frame.
+#[derive(Default)]
+struct Asked {
+    /// A command and its params.
+    run: Option<(&'static str, Value)>,
+    /// A finding to go to, and its action when that was pressed.
+    jump: Option<(Value, Option<Value>)>,
+}
+
 /// References › Academic: format, polish and check.
 pub fn academic(app: &mut WordApp, ui: &mut Ui) {
     let key = egui::Id::unique("academic_choice");
     let mut choice = ui.data(|d| d.get_temp::<Choice>(key)).unwrap_or_default();
     let findings = findings(app, ui);
-    let mut run: Option<(&'static str, Value)> = None;
-    let mut jump: Option<(Value, Option<Value>)> = None;
+    let look = crate::backstage::look(ui);
+    let mut asked = Asked::default();
 
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.label(egui::RichText::new(tl!("Format the whole document the way a style guide asks, in one step.")).weak());
-        ui.add_space(6.0);
-        ui.label(egui::RichText::new(tl!("Style guide")).font(semibold(13.0)));
-        for (id, name, about) in presets() {
-            let picked = choice.preset == id;
-            let r = ui.radio(picked, egui::RichText::new(name).font(regular(12.5)));
-            ui.label(egui::RichText::new(about).small().weak());
-            if r.clicked() {
-                choice.preset = id;
-            }
-            ui.add_space(2.0);
-        }
-        ui.checkbox(&mut choice.numbered, tl!("Number the headings (1, 1.1, 1.1.1)"));
-        ui.add_space(4.0);
-        if ui.button(tl!("Format document")).clicked() {
-            run = Some(("academic.format", json!({"preset": choice.preset, "numbering": choice.numbered})));
-        }
-
-        ui.add_space(10.0);
-        ui.separator();
-        ui.label(egui::RichText::new(tl!("Typography")).font(semibold(13.0)));
-        let details = findings.iter().find(|f| f["rule"] == "typography").and_then(|f| f["args"]["n"].as_u64()).unwrap_or(0);
-        let note = if details == 0 { tl!("Quotation marks, dashes and spaces are in order.").to_string() } else { polish_note(details) };
-        ui.label(egui::RichText::new(note).small().weak());
-        if ui.add_enabled(details > 0, egui::Button::new(tl!("Polish typography"))).clicked() {
-            run = Some(("academic.polish", json!({})));
-        }
-
-        ui.add_space(10.0);
-        ui.separator();
-        ui.label(egui::RichText::new(tl!("Document check")).font(semibold(13.0)));
-        let rest: Vec<&Value> = findings.iter().filter(|f| f["rule"] != "typography").collect();
-        if rest.is_empty() {
-            ui.label(egui::RichText::new(tl!("Nothing to fix: citations, references and headings are in order.")).weak());
-        }
-        for (kind, title) in [("error", tl!("Errors ({n})")), ("warning", tl!("Warnings ({n})")), ("tip", tl!("Tips ({n})"))] {
-            let group: Vec<&&Value> = rest.iter().filter(|f| f["kind"] == kind).collect();
-            if group.is_empty() {
-                continue;
-            }
-            let heading = crate::i18n::fmt(title, &[("n", &group.len().to_string())]);
-            egui::CollapsingHeader::new(egui::RichText::new(heading).font(semibold(13.0)))
-                .id_salt(("academic", kind))
-                .default_open(kind != "tip")
-                .show(ui, |ui| {
-                    for (k, f) in group.into_iter().enumerate() {
-                        ui.push_id(k, |ui| {
-                            let r = ui.add(egui::Button::new(egui::RichText::new(message(f)).font(regular(12.5))).frame(false).wrap());
-                            if let Some(fix) = fix_text(f) {
-                                ui.label(egui::RichText::new(fix).small().weak());
-                            }
-                            if r.clicked() {
-                                jump = Some(((*f).clone(), None));
-                            }
-                            if let Some(a) = f.get("action").filter(|a| a.is_object())
-                                && let Some(label) = a["label"].as_str()
-                                && ui.small_button(tl!(label)).clicked()
-                            {
-                                jump = Some(((*f).clone(), Some(a.clone())));
-                            }
-                            ui.add_space(4.0);
-                        });
-                    }
-                });
-        }
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        format_section(ui, &look, &mut choice, &mut asked);
+        ui.add_space(SECTION_GAP);
+        typography_section(ui, &look, &findings, &mut asked);
+        ui.add_space(SECTION_GAP);
+        check_section(ui, &look, &findings, &mut asked);
+        ui.add_space(8.0);
     });
 
     ui.data_mut(|d| d.insert_temp(key, choice));
-    if let Some((cmd, params)) = run {
+    if let Some((cmd, params)) = asked.run {
         let _ = app.run(cmd, params);
     }
-    if let Some((finding, action)) = jump {
+    if let Some((finding, action)) = asked.jump {
         if let Some(pos) = finding.get("pos").filter(|p| p.is_object()) {
             let _ = app.run("caret.set", json!({"pos": pos}));
         }
@@ -123,6 +77,228 @@ pub fn academic(app: &mut WordApp, ui: &mut Ui) {
         {
             let _ = app.run(cmd, a.get("params").cloned().unwrap_or_else(|| json!({})));
         }
+    }
+}
+
+/// The room between two sections; there are no rules between them.
+const SECTION_GAP: f32 = 18.0;
+const BUTTON_HEIGHT: f32 = 32.0;
+
+/// The style guide, what it sets, and the button that applies it.
+fn format_section(ui: &mut Ui, look: &Look, choice: &mut Choice, asked: &mut Asked) {
+    let title = heading(ui, look, tl!("Style guide"));
+    let presets = presets();
+    let current = presets.iter().find(|(id, ..)| *id == choice.preset).or(presets.first());
+    let row = ui.spacing().interact_size.y;
+    ui.spacing_mut().interact_size.y = 30.0;
+    let combo = nodalia_ui::ComboBox::from_id_salt("academic_guide")
+        .width(ui.available_width())
+        .selected_text(current.map_or("", |(_, name, _)| name.as_str()))
+        .show_ui(ui, |ui| {
+            for (id, name, _) in &presets {
+                ui.selectable_value(&mut choice.preset, *id, name.as_str());
+            }
+        });
+    ui.spacing_mut().interact_size.y = row;
+    combo.response.labelled_by(title.id);
+    if let Some((_, _, about)) = current {
+        note(ui, look, about);
+    }
+    ui.add_space(4.0);
+    ui.checkbox(&mut choice.numbered, tl!("Number the headings (1, 1.1, 1.1.1)"));
+    ui.add_space(6.0);
+    let format = office_chrome::primary_button(&look.palette, tl!("Format document")).wrap_mode(egui::TextWrapMode::Truncate);
+    let format = ui
+        .add_sized(vec2(ui.available_width(), BUTTON_HEIGHT), format)
+        .on_hover_text(tl!("Format the whole document the way a style guide asks, in one step."));
+    if format.clicked() {
+        asked.run = Some(("academic.format", json!({"preset": choice.preset, "numbering": choice.numbered})));
+    }
+}
+
+/// What the typographic polish would change, and the button that does it.
+fn typography_section(ui: &mut Ui, look: &Look, findings: &[Value], asked: &mut Asked) {
+    heading(ui, look, tl!("Typography"));
+    let details = findings.iter().find(|f| f["rule"] == "typography").and_then(|f| f["args"]["n"].as_u64()).unwrap_or(0);
+    if details == 0 {
+        in_order(ui, look, tl!("Quotation marks, dashes and spaces are in order."));
+        return;
+    }
+    note(ui, look, &polish_note(details));
+    ui.add_space(4.0);
+    let polish = quiet_button(ui, look, tl!("Polish typography"), ui.available_width(), BUTTON_HEIGHT);
+    if polish.clicked() {
+        asked.run = Some(("academic.polish", json!({})));
+    }
+}
+
+/// The findings, a card each, grouped by how much they matter.
+fn check_section(ui: &mut Ui, look: &Look, findings: &[Value], asked: &mut Asked) {
+    heading(ui, look, tl!("Document check"));
+    let rest: Vec<&Value> = findings.iter().filter(|f| f["rule"] != "typography").collect();
+    if rest.is_empty() {
+        in_order(ui, look, tl!("Nothing to fix: citations, references and headings are in order."));
+        return;
+    }
+    let p = &look.palette;
+    let groups = [
+        ("error", tl!("Errors ({n})"), "error", p.status_danger_fg),
+        ("warning", tl!("Warnings ({n})"), "warning", p.status_warning_fg),
+        ("tip", tl!("Tips ({n})"), "info", p.status_info_fg),
+    ];
+    for (kind, title, icon, ink) in groups {
+        let group: Vec<&Value> = rest.iter().copied().filter(|f| f["kind"] == kind).collect();
+        if group.is_empty() {
+            continue;
+        }
+        let title = crate::i18n::fmt(title, &[("n", &group.len().to_string())]);
+        let id = ui.make_persistent_id(("academic", kind));
+        let mut open = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, kind != "tip");
+        if group_header(ui, look, icon, ndl(ink), &title, open.is_open()).clicked() {
+            open.toggle(ui);
+        }
+        open.show_body_unindented(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            for (k, finding) in group.into_iter().enumerate() {
+                ui.push_id(k, |ui| {
+                    if let Some(action) = card(ui, look, finding) {
+                        asked.jump = Some((finding.clone(), action));
+                    }
+                });
+            }
+        });
+        ui.add_space(4.0);
+    }
+}
+
+fn heading(ui: &mut Ui, look: &Look, text: &str) -> Response {
+    let r = ui.label(egui::RichText::new(text).font(semibold(13.5)).color(ndl(look.palette.text_primary)));
+    ui.add_space(2.0);
+    r
+}
+
+fn note(ui: &mut Ui, look: &Look, text: &str) {
+    ui.label(egui::RichText::new(text).font(regular(12.0)).color(ndl(look.palette.text_secondary)));
+}
+
+/// A line that says all is well, with a tick.
+fn in_order(ui: &mut Ui, look: &Look, text: &str) {
+    let p = &look.palette;
+    let rtl = crate::rtl::flows(ui);
+    let width = ui.available_width();
+    let galley = ui.painter().layout(text.to_string(), regular(12.0), ndl(p.text_secondary), (width - 24.0).max(20.0));
+    let (rect, r) = ui.allocate_exact_size(vec2(width, galley.size().y.max(18.0)), Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    icon_at(ui, rtl, rect, 0.0, rect.top() + 8.0, "check", ndl(p.status_success_fg));
+    text_at(ui, rtl, rect, 24.0, rect.top(), galley);
+}
+
+/// A button filled a step off the panel, no outline.
+fn quiet_button(ui: &mut Ui, look: &Look, text: &str, width: f32, height: f32) -> Response {
+    ui.scope(|ui| {
+        office_chrome::dialog_style(ui, &look.palette);
+        let [rest, hover, pressed] = control_fills(&look.palette).map(ndl);
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.weak_bg_fill = rest;
+        w.hovered.weak_bg_fill = hover;
+        w.active.weak_bg_fill = pressed;
+        ui.add_sized(vec2(width, height), egui::Button::new(egui::RichText::new(text).font(semibold(12.5))).truncate())
+    })
+    .inner
+}
+
+/// The row that opens and closes a group: its icon in its colour, its name and count, a chevron.
+fn group_header(ui: &mut Ui, look: &Look, icon: &str, ink: Color32, title: &str, open: bool) -> Response {
+    let p = &look.palette;
+    let rtl = crate::rtl::flows(ui);
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, open, title));
+    if r.hovered() || r.has_focus() {
+        ui.painter().rect_filled(rect, RADIUS, ndl(control_fills(p)[0]));
+    }
+    icon_at(ui, rtl, rect, 6.0, rect.center().y, icon, ink);
+    let galley = ui.painter().layout_no_wrap(title.to_string(), semibold(12.5), ndl(p.text_primary));
+    let top = rect.center().y - galley.size().y / 2.0;
+    text_at(ui, rtl, rect, 30.0, top, galley);
+    icon_at(ui, !rtl, rect, 6.0, rect.center().y, if open { "chevron-up" } else { "chevron-down" }, ndl(p.text_secondary));
+    r
+}
+
+/// The corners of a card and of a group's row.
+const RADIUS: f32 = 8.0;
+/// The room inside a card.
+const CARD_PAD: f32 = 10.0;
+
+/// One finding: what it says, how to put it right and, where there is one, its action. A press on
+/// the card goes to the text (`Some(None)`), one on the action also runs it (`Some(Some(action))`).
+fn card(ui: &mut Ui, look: &Look, finding: &Value) -> Option<Option<Value>> {
+    let p = &look.palette;
+    let rtl = crate::rtl::flows(ui);
+    let width = ui.available_width();
+    let inner = (width - 2.0 * CARD_PAD).max(20.0);
+    let message = message(finding);
+    let text = ui.painter().layout(message.clone(), regular(12.5), ndl(p.text_primary), inner);
+    let fix = fix_text(finding).map(|fix| ui.painter().layout(fix, regular(11.5), ndl(p.text_secondary), inner));
+    let action = finding.get("action").filter(|a| a.is_object()).and_then(|a| Some((a, a["label"].as_str()?)));
+    let action_height = 26.0;
+
+    let mut height = 2.0 * CARD_PAD + text.size().y;
+    height += fix.as_ref().map_or(0.0, |g| g.size().y + 3.0);
+    height += action.map_or(0.0, |_| action_height + 8.0);
+    let (rect, r) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &message));
+    let [rest, hover, pressed] = control_fills(p).map(ndl);
+    let fill = if r.is_pointer_button_down_on() {
+        pressed
+    } else if r.hovered() {
+        hover
+    } else {
+        rest
+    };
+    ui.painter().rect_filled(rect, RADIUS, fill);
+    if r.has_focus() {
+        ui.painter().rect_stroke(rect, RADIUS, egui::Stroke::new(1.5, ndl(p.border_focus)), egui::StrokeKind::Inside);
+    }
+    let mut y = rect.top() + CARD_PAD;
+    y = text_at(ui, rtl, rect, CARD_PAD, y, text);
+    if let Some(fix) = fix {
+        y = text_at(ui, rtl, rect, CARD_PAD, y + 3.0, fix);
+    }
+    let mut asked = r.clicked().then_some(None);
+    if let Some((action, label)) = action {
+        let label = tl!(label);
+        let wide = ui.painter().layout_no_wrap(label.to_string(), semibold(12.5), Color32::WHITE).size().x + 24.0;
+        let size = vec2(wide.min(inner), action_height);
+        let at = egui::Rect::from_min_size(egui::pos2(crate::rtl::lead_left(rtl, rect, CARD_PAD, size.x), y + 8.0), size);
+        // On the card, whose fill is the buttons' own, the button is the panel's colour.
+        let button = egui::Button::new(egui::RichText::new(label).font(semibold(12.5)))
+            .truncate()
+            .fill(ndl(p.surface_panel))
+            .stroke(egui::Stroke::NONE)
+            .corner_radius(6.0)
+            .min_size(size);
+        if ui.put(at, button).clicked() {
+            asked = Some(Some(action.clone()));
+        }
+    }
+    asked
+}
+
+/// Paints `galley` `inset` in from the side reading starts from. Returns its bottom.
+fn text_at(ui: &Ui, rtl: bool, rect: egui::Rect, inset: f32, top: f32, galley: std::sync::Arc<egui::Galley>) -> f32 {
+    let size = galley.size();
+    let x = crate::rtl::lead_left(rtl, rect, inset, size.x);
+    ui.painter().galley(egui::pos2(x, top), galley, Color32::PLACEHOLDER);
+    top + size.y
+}
+
+/// Paints NDL's icon `name`, 16 pt, `inset` in from the side reading starts from.
+fn icon_at(ui: &Ui, rtl: bool, rect: egui::Rect, inset: f32, y: f32, name: &str, ink: Color32) {
+    const SIDE: f32 = 16.0;
+    let x = crate::rtl::lead_left(rtl, rect, inset, SIDE);
+    if let Some(icon) = nodalia_theme::icons::get(name) {
+        let at = egui::Rect::from_min_size(egui::pos2(x, y - SIDE / 2.0), egui::Vec2::splat(SIDE));
+        nodalia_theme::icons::paint(ui.painter(), at, icon, nodalia_theme::icons::Style::bold(ink));
     }
 }
 
@@ -192,7 +368,6 @@ fn fix_text(f: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
 
     fn harness(app: WordApp) -> egui_kittest::Harness<'static, WordApp> {
@@ -219,8 +394,12 @@ mod tests {
     #[test]
     fn format_button_sets_the_chosen_style_guide() {
         let mut h = harness(app_with("Hello"));
-        h.get_by_role_and_label(Role::RadioButton, "APA 7").click();
-        h.run_steps(2);
+        assert!(h.query_by_role(Role::RadioButton).is_none(), "the guide is a dropdown");
+        h.get_by_role(Role::ComboBox).click();
+        h.run_steps(4);
+        h.get_by_label("APA 7").click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Times 12, double spaced, indented paragraphs, 1 in margins").is_some(), "says what the guide sets");
         h.get_by_label("Format document").click();
         h.run_steps(2);
         let app = h.state();
@@ -235,6 +414,7 @@ mod tests {
         h.run_steps(2);
         let text = h.state().session.doc.para(letra_doc::StoryRef::Body, &letra_doc::Path::top(0)).map(|p| p.plain_text());
         assert_eq!(text.as_deref(), Some("Dijo “hola”…"));
+        assert!(h.query_by_label("Polish typography").is_none(), "nothing left to polish, no dead button");
         assert!(h.query_by_label("Quotation marks, dashes and spaces are in order.").is_some());
     }
 
@@ -246,6 +426,17 @@ mod tests {
         h.get_by_label_contains("Template text is still here").click();
         h.run_steps(2);
         assert_ne!(h.state().session.sel.focus, before, "the caret went to the template text");
+    }
+
+    #[test]
+    fn a_group_of_findings_opens_and_closes_with_its_row() {
+        let mut h = harness(app_with("An opening\nLorem ipsum dolor sit amet"));
+        h.get_by_label("Warnings (1)").click();
+        h.run_steps(20);
+        assert!(h.query_by_label_contains("Template text is still here").is_none(), "closed");
+        h.get_by_label("Tips (2)").click();
+        h.run_steps(20);
+        assert!(h.query_by_label("The document has no title in its properties").is_some(), "open");
     }
 
     #[test]
