@@ -49,7 +49,8 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
         }
         "results" => {
             let results = app.session.find.results.clone();
-            ui.label(egui::RichText::new(format!("{} results", results.len())).small().weak());
+            let found = crate::i18n::tn(results.len() as u64, "{n} result", "{n} results");
+            ui.label(egui::RichText::new(found).small().weak());
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };
                 let from = p.clamp(a.off.saturating_sub(30));
