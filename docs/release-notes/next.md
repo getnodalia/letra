@@ -1,6 +1,4 @@
-Letra 0.21.0 estrena los iconos propios de Nodalia en toda la cinta y un icono de aplicación nuevo.
-
-*Letra 0.21.0 brings Nodalia's own icons to the whole ribbon, and a new app icon.*
+# Pendiente para la próxima versión · Pending for the next release
 
 ## Español
 
@@ -21,19 +19,3 @@ Letra 0.21.0 estrena los iconos propios de Nodalia en toda la cinta y un icono d
 - **The same across the suite.** Celdas and Lámina draw their icons from the same set.
 - **Sharp in light and dark.** Edges are fitted to the pixels of the screen, and a disabled command shows the same drawing in a single tone.
 - **A new app icon.** Miguel de Cervantes is still the face of Letra, now drawn by Nodalia in the app's colour, in front of its written page. The Office apps share this treatment, so they are recognised together, and the face also reads at 16 pixels.
-
-## Descargas · Downloads
-
-| Sistema · System | Archivo · File |
-|---|---|
-| Linux x86_64 · AppImage | `letra-0.21.0-linux-x86_64.AppImage` |
-| Debian, Ubuntu | `letra-0.21.0-linux-x86_64.deb` |
-| Fedora, openSUSE | `letra-0.21.0-linux-x86_64.rpm` |
-| Linux x86_64 · tar.gz | `letra-0.21.0-linux-x86_64.tar.gz` |
-| macOS (Apple Silicon e Intel · and Intel) | `letra-0.21.0-macos-universal.dmg` |
-| Windows x64 · instalador · installer | `letra-0.21.0-windows-x64.msi` |
-| Windows x64 · portátil · portable | `letra-0.21.0-windows-x64-portable.zip` |
-
-- **AppImage:** `chmod +x letra-0.21.0-linux-x86_64.AppImage` y ábrela · *then run it*.
-- **macOS:** la aplicación no está notarizada; la primera vez, clic derecho y **Abrir** · *the app is not notarized; the first time, right-click it and choose **Open***.
-- Sumas SHA-256 en `SHA256SUMS`, `SHA256SUMS-macos` y `SHA256SUMS-windows` · *SHA-256 checksums in those files*.
