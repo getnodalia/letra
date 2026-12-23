@@ -3,8 +3,11 @@ use nodalia_metafile::{ClipPath, Tile};
 use std::collections::HashSet;
 
 /// Upper bound on the bytes the two decoded-media caches keep together (about 256 MB), half each;
-/// past its half a cache starts over.
+/// past its half a cache lets go of what was used longest ago.
 pub(crate) const CACHE_BYTES: usize = 256 * 1024 * 1024 / 2;
+
+/// The pixels kept of a picture larger than a cache: a quarter of one, 300 dpi over a Letter page.
+const KEPT_PIXELS: u64 = (CACHE_BYTES / 4 / 4) as u64;
 
 /// Upper bound on cached entries per cache.
 const CACHE_ENTRIES: usize = 256;
@@ -15,22 +18,27 @@ const CACHE_ENTRIES: usize = 256;
 pub(crate) struct MediaCache<T> {
     pub(crate) map: HashMap<String, Entry<T>>,
     pub(crate) bytes: usize,
+    /// Counts uses, to know which entry was used longest ago.
+    pub(crate) uses: u64,
 }
 
 pub(crate) struct Entry<T> {
     src: Weak<Vec<u8>>,
     val: T,
     size: usize,
+    used: u64,
 }
 
 impl<T: Clone> MediaCache<T> {
-    pub(crate) fn get(&self, key: &str, src: &Arc<Vec<u8>>) -> Option<T> {
-        let e = self.map.get(key)?;
+    pub(crate) fn get(&mut self, key: &str, src: &Arc<Vec<u8>>) -> Option<T> {
+        let e = self.map.get_mut(key)?;
+        self.uses += 1;
+        e.used = self.uses;
         std::ptr::eq(e.src.as_ptr(), Arc::as_ptr(src)).then(|| e.val.clone())
     }
 
-    /// Stores `val` (about `size` bytes) for `src`. Clears the cache first when the budget or entry
-    /// cap is hit; an entry larger than the whole budget is not kept.
+    /// Stores `val` (about `size` bytes) for `src`. Past the budget or entry cap, what was used
+    /// longest ago goes first; an entry larger than the whole budget is not kept.
     pub(crate) fn insert(&mut self, key: &str, src: &Arc<Vec<u8>>, val: T, size: usize) {
         if size > CACHE_BYTES {
             return;
@@ -38,11 +46,14 @@ impl<T: Clone> MediaCache<T> {
         if let Some(old) = self.map.remove(key) {
             self.bytes = self.bytes.saturating_sub(old.size);
         }
-        if self.map.len() >= CACHE_ENTRIES || self.bytes.saturating_add(size) > CACHE_BYTES {
-            self.map.clear();
-            self.bytes = 0;
+        while self.map.len() >= CACHE_ENTRIES || self.bytes.saturating_add(size) > CACHE_BYTES {
+            let Some(oldest) = self.map.iter().min_by_key(|(_, e)| e.used).map(|(k, _)| k.clone()) else { break };
+            if let Some(old) = self.map.remove(&oldest) {
+                self.bytes = self.bytes.saturating_sub(old.size);
+            }
         }
-        self.map.insert(key.to_string(), Entry { src: Arc::downgrade(src), val, size });
+        self.uses += 1;
+        self.map.insert(key.to_string(), Entry { src: Arc::downgrade(src), val, size, used: self.uses });
         self.bytes = self.bytes.saturating_add(size);
     }
 }
@@ -53,12 +64,12 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 fn images() -> &'static Mutex<MediaCache<Option<Arc<Pixmap>>>> {
     static C: std::sync::OnceLock<Mutex<MediaCache<Option<Arc<Pixmap>>>>> = std::sync::OnceLock::new();
-    C.get_or_init(|| Mutex::new(MediaCache { map: HashMap::new(), bytes: 0 }))
+    C.get_or_init(|| Mutex::new(MediaCache { map: HashMap::new(), bytes: 0, uses: 0 }))
 }
 
 fn vectors() -> &'static Mutex<MediaCache<Option<Arc<Vector>>>> {
     static C: std::sync::OnceLock<Mutex<MediaCache<Option<Arc<Vector>>>>> = std::sync::OnceLock::new();
-    C.get_or_init(|| Mutex::new(MediaCache { map: HashMap::new(), bytes: 0 }))
+    C.get_or_init(|| Mutex::new(MediaCache { map: HashMap::new(), bytes: 0, uses: 0 }))
 }
 
 /// Largest side (pixels) a document picture may decode to: what a `Pixmap` can hold (`u16`
@@ -75,10 +86,6 @@ pub fn decode_pixmap(bytes: &[u8]) -> Option<Pixmap> {
 /// [`decode_pixmap`] with a picture's brightness and contrast applied (#1711, #1766), under the
 /// same decode limits.
 pub fn decode_pixmap_fx(bytes: &[u8], fx: letra_doc::picfx::PicFx) -> Option<Pixmap> {
-    // The shared probe also charges what the decoder holds beside its output (#3644).
-    if !letra_geom::picture::probe(bytes).is_ok_and(|p| p.fits(letra_geom::MAX_DECODED_BYTES)) {
-        return None;
-    }
     decode_pixmap_within(bytes, fx, letra_geom::MAX_DECODED_BYTES)
 }
 
@@ -86,7 +93,13 @@ pub fn decode_pixmap_fx(bytes: &[u8], fx: letra_doc::picfx::PicFx) -> Option<Pix
 pub(crate) fn decode_pixmap_within(bytes: &[u8], fx: letra_doc::picfx::PicFx, budget: u64) -> Option<Pixmap> {
     // The decision to draw or not is the shared one (`letra_geom::picture`), the one strict
     // export checks with.
-    let decoded = letra_geom::picture::decode_for_drawing(bytes, budget, MAX_DECODE_SIDE);
+    let decoded = match letra_geom::picture::dimensions(bytes) {
+        // One the cache wouldn't keep whole is read at a size it keeps several of.
+        Some((w, h)) if u64::from(w) * u64::from(h) * 4 > CACHE_BYTES as u64 => {
+            letra_geom::picture::decode_shrunk(bytes, budget, MAX_DECODE_SIDE, KEPT_PIXELS)
+        }
+        _ => letra_geom::picture::decode_for_page(bytes, budget, MAX_DECODE_SIDE),
+    };
     if let Err(letra_geom::picture::Refusal::TooLarge { width, height }) = &decoded {
         // Logged once a picture: its refusal is cached with it (`pixmap_for`).
         log::warn!("a {width}×{height} picture needs more than {budget} bytes to decode: it is not drawn (in the text, a grey box takes its place)");
@@ -273,8 +286,8 @@ pub(crate) fn build_vector(bytes: &[u8]) -> Option<Vector> {
 /// bitmaps together are past the cache budget (a metafile with a 6000 x 6000 bitmap is 144 MB), the
 /// cache would refuse the picture and every repaint would parse and decode the file again, so the
 /// bitmaps are box-averaged down to an eighth of the budget between them, in proportion to their
-/// size, as large raster pictures are (#3665, which uses half). An eighth because the cache starts
-/// over when full: several huge pictures on screen together must fit side by side, and not clear
+/// size, as large raster pictures are (#3665, which uses half). An eighth because the cache holds
+/// only so much: several huge pictures on screen together must fit side by side, and not push out
 /// the small ones with them. Geometry that is itself an eighth or more still leaves the bitmaps a
 /// sixteenth, as long as the whole budget has room for it. A picture that still cannot fit after shrinking stays uncached,
 /// as before. Pictures within the budget keep their full resolution. Printing (`render_page`) draws
@@ -569,12 +582,25 @@ pub(crate) fn draw_page_picture(ctx: &mut RenderContext, doc: &Document, page: &
 }
 
 pub(crate) fn pixmap_for(doc: &Document, key: &str, fx: letra_doc::picfx::PicFx) -> Option<Arc<Pixmap>> {
-    let bytes = doc.media.get(key)?;
+    open_picture(key, doc.media.get(key)?, fx)
+}
+
+/// The name a picture is cached under with `fx` applied.
+fn cache_key(key: &str, fx: letra_doc::picfx::PicFx) -> std::borrow::Cow<'_, str> {
     // Corrected pixels are cached apart from the picture's own (the same picture can be shown
     // both ways).
+    if fx.changes_pixels() { std::borrow::Cow::Owned(format!("{key}#fx{},{}", fx.bright, fx.contrast)) } else { std::borrow::Cow::Borrowed(key) }
+}
+
+/// Is this picture decoded already (or known not to decode)?
+pub(crate) fn opened(key: &str, bytes: &Arc<Vec<u8>>, fx: letra_doc::picfx::PicFx) -> bool {
+    lock(images()).get(&cache_key(key, fx.clamped()), bytes).is_some()
+}
+
+/// [`pixmap_for`] of a picture's bytes: from the cache, or decoded into it.
+pub(crate) fn open_picture(key: &str, bytes: &Arc<Vec<u8>>, fx: letra_doc::picfx::PicFx) -> Option<Arc<Pixmap>> {
     let fx = fx.clamped();
-    let cache_key =
-        if fx.changes_pixels() { std::borrow::Cow::Owned(format!("{key}#fx{},{}", fx.bright, fx.contrast)) } else { std::borrow::Cow::Borrowed(key) };
+    let cache_key = cache_key(key, fx);
     if let Some(v) = lock(images()).get(&cache_key, bytes) {
         return v;
     }

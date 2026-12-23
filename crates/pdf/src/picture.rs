@@ -227,10 +227,6 @@ fn path_from(b: &kurbo::BezPath) -> Option<Path> {
 /// once. Corrected or not, a picture goes through the same size checks and decode, so it never
 /// fails here only because it has corrections.
 pub(crate) fn load_image(data: &Arc<Vec<u8>>, fx: PicFx) -> Option<Image> {
-    // The shared probe also charges what the decoder holds beside its output (#3644).
-    if !letra_geom::picture::probe(data).is_ok_and(|p| p.fits(letra_geom::MAX_DECODED_BYTES)) {
-        return None;
-    }
     load_image_within(data, fx, letra_geom::MAX_DECODED_BYTES)
 }
 
@@ -239,8 +235,9 @@ pub(crate) fn load_image_within(data: &Arc<Vec<u8>>, fx: PicFx, budget: u64) -> 
     let fmt = letra_geom::picture::guess_format(data)?;
     // The decision to draw or not is the shared one (`letra_geom::picture`), the one strict
     // export checks with.
-    let dec = letra_geom::picture::decode_for_drawing(data, budget, MAX_IMAGE_SIDE).ok()?;
+    let dec = letra_geom::picture::decode_for_page(data, budget, MAX_IMAGE_SIDE).ok()?;
     let (w, h) = (dec.width(), dec.height());
+    // A JPEG read smaller than it is goes in as it was read.
     if !fx.changes_pixels() && fmt == image::ImageFormat::Jpeg && matches!(dec.color(), image::ColorType::L8 | image::ColorType::Rgb8) {
         return Image::from_jpeg(data.clone().into(), true).ok();
     }

@@ -2718,15 +2718,18 @@ fn zero_width_connector_dashes() {
 #[test]
 fn image_budget_is_checked_from_the_header() {
     let data = Arc::new(png());
-    // The decoded image and its RGBA conversion are charged: two buffers at peak.
-    assert!(load_image_within(&data, PicFx::default(), 1024).is_some());
-    assert!(load_image_within(&data, PicFx::default(), 1023).is_none());
+    let width = |data: &Arc<Vec<u8>>, budget| load_image_within(data, PicFx::default(), budget).map(|i| i.size().0);
+    // The decoded image and its RGBA conversion are charged: two buffers at peak. With less, the
+    // picture goes in smaller.
+    assert_eq!(width(&data, 1024), Some(16));
+    assert_eq!(width(&data, 1023), Some(8));
+    assert!(width(&data, 7).is_none());
     // 16-bit RGBA decodes to 8 bytes a pixel, alive with its RGBA8 conversion: 12 bytes a pixel.
     let img16 = image::ImageBuffer::<image::Rgba<u16>, _>::from_fn(16, 8, |x, y| image::Rgba([x as u16 * 999, y as u16, 9, 65535]));
     let wide = letra_geom::picture::encode_format(&image::DynamicImage::ImageRgba16(img16).clone(), image::ImageFormat::Png).unwrap();
     let wide = Arc::new(wide);
-    assert!(load_image_within(&wide, PicFx::default(), 1024).is_none(), "two RGBA8 buffers' worth is not enough for RGBA16");
-    assert!(load_image_within(&wide, PicFx::default(), 1536).is_some());
+    assert_eq!(width(&wide, 1535), Some(16), "read in rows, its RGBA8 copies still fit");
+    assert_eq!(width(&wide, 1536), Some(16));
     // A header (valid CRC) claiming 30000x30000 with no pixel data reads fine, then the budget refuses it.
     let hdr = ihdr_only_png(30_000, 30_000);
     let dims = letra_geom::picture::dimensions(hdr.as_slice()).unwrap();

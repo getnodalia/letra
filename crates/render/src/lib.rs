@@ -16,7 +16,11 @@ use vello_cpu::kurbo::{self, Affine, BezPath, Shape};
 use vello_cpu::peniko;
 use vello_cpu::{Pixmap, RenderContext, Resources};
 
+mod band;
 mod media;
+mod pictures;
+pub use band::{PageInk, Redraw, render_page_again};
+pub use pictures::{Opening, open_pictures};
 
 #[cfg(test)]
 use media::{CACHE_BYTES, MediaCache, OVERSIZED_GLYPHS_NOTED, cacheable, decode_pixmap_within, note_oversized_glyphs, shrink};
@@ -174,6 +178,9 @@ pub struct RenderOptions {
     /// Read Mode's Page Color: paper drawn instead of the document's page color and page
     /// picture. `None` shows the document's page background. Screen only.
     pub read_paper: Option<Rgb>,
+    /// Leaves a grey box for the pictures [`open_pictures`] is still opening, instead of waiting
+    /// for them. Screen only.
+    pub defer_pictures: bool,
 }
 
 /// Default grey for a dark page's paper.
@@ -272,6 +279,7 @@ impl Default for RenderOptions {
             dark: false,
             dark_paper: DARK_PAPER,
             read_paper: None,
+            defer_pictures: false,
         }
     }
 }
@@ -279,9 +287,14 @@ impl Default for RenderOptions {
 /// Render a whole page at `scale` pixels per point.
 pub fn render_page(doc: &Document, page: &Page, scale: f32, opts: &RenderOptions) -> Rendered {
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-    let w = ((page.w * scale).ceil() as u32).clamp(1, MAX_SIDE);
-    let h = ((page.h.min(1e6) * scale).ceil() as u32).clamp(1, MAX_SIDE);
+    let (w, h) = page_size(page, scale);
     render_region(doc, page, w, h, Affine::scale(scale as f64), opts)
+}
+
+/// The size in pixels of a page's raster at `scale` pixels per point.
+fn page_size(page: &Page, scale: f32) -> (u32, u32) {
+    let side = |points: f32| ((points * scale).ceil() as u32).clamp(1, MAX_SIDE);
+    (side(page.w), side(page.h.min(1e6)))
 }
 
 /// Render a page into a `w`×`h` raster with `view` (page points → pixels).
@@ -291,6 +304,19 @@ pub fn render_region(doc: &Document, page: &Page, w: u32, h: u32, view: Affine, 
 
 /// [`render_region`] with an explicit pixel cap (a small one in tests).
 fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affine, opts: &RenderOptions, max_pixels: u64) -> Rendered {
+    render_layers(doc, page, (w, h), view, opts, &page_layers(doc, page, &opts.display), max_pixels)
+}
+
+/// [`render_region_capped`] of the page's `layers` ([`page_layers`]), over its background.
+fn render_layers(
+    doc: &Document,
+    page: &Page,
+    (w, h): (u32, u32),
+    view: Affine,
+    opts: &RenderOptions,
+    layers: &[(f32, Vec<Draw>)],
+    max_pixels: u64,
+) -> Rendered {
     let (w, h) = (w.clamp(1, MAX_SIDE), h.clamp(1, MAX_SIDE));
     let (cw, ch) = letra_geom::fit_pixels(w, h, max_pixels);
     // Over the cap the whole picture is drawn smaller, not cropped.
@@ -308,12 +334,12 @@ fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affin
         draw_watermark(&mut ctx, view, page, wm, opts);
     }
     // A dimmed layer is drawn whole, then faded once, so its overlaps don't darken.
-    for (alpha, items) in page_layers(doc, page, &opts.display) {
-        let faded = alpha < 1.0 && !items.is_empty();
+    for (alpha, items) in layers {
+        let faded = *alpha < 1.0 && !items.is_empty();
         if faded {
-            ctx.push_opacity_layer(alpha);
+            ctx.push_opacity_layer(*alpha);
         }
-        for it in &items {
+        for it in items {
             draw(&mut ctx, doc, it, view, &visible, opts);
         }
         if faded {
@@ -880,7 +906,8 @@ fn draw_image(ctx: &mut RenderContext, fr: &Frame, it: &Draw) {
         draw_vector(ctx, &v, &r, crop, *alpha, view);
         return;
     }
-    let Some(pm) = pixmap_for(doc, media, *fx) else {
+    let pm = if fr.opts.defer_pictures && pictures::deferred(doc, media, *fx) { None } else { pixmap_for(doc, media, *fx) };
+    let Some(pm) = pm else {
         ctx.set_transform(view);
         ctx.set_paint(color(fr.opts.ink(Rgb(0xD0, 0xD0, 0xD0)), 1.0));
         ctx.fill_rect(&r);

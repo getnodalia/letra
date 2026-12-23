@@ -5820,3 +5820,58 @@ fn a_linked_text_box_shows_and_follows_its_link_from_inside() {
     let (start, _) = letra_engine::cmd::insert::bookmark_range(&s.doc, "Spot").unwrap();
     assert!(s.sel.is_collapsed() && s.sel.focus == start, "the caret went to the bookmark: {:?}", s.sel);
 }
+
+/// Shows a big picture put in after `setup` until it is drawn; `waiting` says whether a page or tile was
+/// drawn without it.
+fn show_a_big_picture(setup: impl FnOnce(&mut WordApp), waiting: fn(&super::CanvasState) -> bool) -> egui_kittest::Harness<'static, WordApp> {
+    let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Default::default());
+    setup(&mut a);
+    let img = image::RgbaImage::from_fn(1600, 1200, |x, y| image::Rgba([(x % 251) as u8, (y % 241) as u8, 90, 255]));
+    let png = letra_geom::picture::encode_format(&image::DynamicImage::ImageRgba8(img), image::ImageFormat::Png).unwrap();
+    a.run("insert.picture", json!({"data": letra_engine::cmd::insert::base64_encode(&png), "width": 160})).unwrap();
+    let waited = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = waited.clone();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        move |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+            seen.set(seen.get() || waiting(&app.canvas));
+        },
+        a,
+    );
+    for _ in 0..2000 {
+        h.step();
+        if waited.get() && !waiting(&h.state().canvas) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(waited.get(), "it was drawn before its picture was open");
+    assert!(!waiting(&h.state().canvas), "and again after");
+    h
+}
+
+/// A big picture doesn't hold up the page it is on: the page shows at once with a box in its
+/// place, and is drawn once more when the picture is open.
+#[test]
+fn a_big_picture_opens_behind_its_page() {
+    let mut h = show_a_big_picture(|_| {}, |c| !c.unfinished.is_empty());
+    let rasters = h.state().canvas.rasters;
+    for _ in 0..5 {
+        h.step();
+    }
+    assert_eq!(h.state().canvas.rasters, rasters, "then it stays as it is");
+}
+
+/// Nor the tiles a page too tall for one texture is drawn in.
+#[test]
+fn a_big_picture_opens_behind_its_tile() {
+    let long = |a: &mut WordApp| {
+        a.run("text.insert", json!({"text": "Line\n".repeat(2000)})).unwrap();
+        a.run("caret.docStart", json!({})).unwrap();
+        a.session.view.mode = letra_layout::ViewMode::Web;
+    };
+    let h = show_a_big_picture(long, |c| !c.unfinished_tiles.is_empty());
+    assert!(!h.state().canvas.tiles.is_empty(), "the page is drawn in tiles");
+}
