@@ -20,7 +20,7 @@ mod band;
 mod media;
 mod pictures;
 pub use band::{PageInk, Redraw, render_page_again};
-pub use pictures::{open_pictures, opening_pictures};
+pub use pictures::{Opening, open_pictures};
 
 #[cfg(test)]
 use media::{CACHE_BYTES, MediaCache, OVERSIZED_GLYPHS_NOTED, cacheable, decode_pixmap_within, note_oversized_glyphs, shrink};

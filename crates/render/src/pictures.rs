@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use letra_doc::Document;
 use letra_doc::picfx::PicFx;
+use letra_geom::Rect;
 use letra_layout::Page;
 use letra_layout::display::{DisplayOptions, Draw, page_layers};
 
@@ -40,44 +41,52 @@ fn queue() -> &'static Mutex<Queue> {
     Q.get_or_init(Mutex::default)
 }
 
-/// Starts opening the pictures of `page` that would hold up drawing it, and says whether there
-/// are any. `wake` is called as each is ready. On the web, which has no threads, there are none.
-pub fn open_pictures(doc: &Document, page: &Page, display: &DisplayOptions, wake: impl Fn() + Clone + Send + 'static) -> bool {
-    if cfg!(target_arch = "wasm32") {
-        return false;
+/// Pictures being opened for a page, from [`open_pictures`].
+pub struct Opening(Vec<Job>);
+
+impl Opening {
+    /// Are they all open?
+    pub fn done(&self) -> bool {
+        let q = lock(queue());
+        !self.0.iter().any(|j| q.has(j))
     }
-    let slow: Vec<Job> = pictures(doc, page, display).into_iter().filter(|(name, bytes, fx)| !opened(name, bytes, *fx) && is_slow(bytes)).collect();
-    let any = !slow.is_empty();
-    for job in slow {
+}
+
+/// Starts opening the pictures of `page` (those in `area` of it, if given) that would hold up
+/// drawing it. None when there are none, as on the web, which has no threads. `wake` is called as
+/// each is ready.
+pub fn open_pictures(
+    doc: &Document,
+    page: &Page,
+    display: &DisplayOptions,
+    area: Option<Rect>,
+    wake: impl Fn() + Clone + Send + 'static,
+) -> Option<Opening> {
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
+    let slow: Vec<Job> =
+        pictures(doc, page, display, area).into_iter().filter(|(name, bytes, fx)| !opened(name, bytes, *fx) && is_slow(bytes)).collect();
+    if slow.is_empty() {
+        return None;
+    }
+    for job in &slow {
         let mut q = lock(queue());
-        if q.has(&job) {
+        if q.has(job) {
             continue;
         }
-        q.waiting.push_back(job);
+        q.waiting.push_back(job.clone());
         if q.opening.len() < AT_ONCE {
             drop(q);
             let wake = wake.clone();
             if std::thread::Builder::new().name("pictures".into()).spawn(move || work(wake)).is_err() {
                 // Without a thread, the page opens them as it is drawn.
                 lock(queue()).waiting.clear();
-                return false;
+                return None;
             }
         }
     }
-    any
-}
-
-/// Is a picture of `page` still being opened?
-pub fn opening_pictures(doc: &Document, page: &Page, display: &DisplayOptions) -> bool {
-    {
-        let q = lock(queue());
-        if q.waiting.is_empty() && q.opening.is_empty() {
-            return false;
-        }
-    }
-    let jobs = pictures(doc, page, display);
-    let q = lock(queue());
-    jobs.iter().any(|j| q.has(j))
+    Some(Opening(slow))
 }
 
 /// Opens what is waiting, one picture after another.
@@ -106,26 +115,27 @@ fn is_slow(bytes: &[u8]) -> bool {
     letra_geom::picture::dimensions(bytes).is_some_and(|(w, h)| u64::from(w) * u64::from(h) >= SLOW_PIXELS)
 }
 
-/// The pictures `page` draws.
-fn pictures(doc: &Document, page: &Page, display: &DisplayOptions) -> Vec<Job> {
+/// The pictures `page` draws, or those in `area` of it.
+fn pictures(doc: &Document, page: &Page, display: &DisplayOptions, area: Option<Rect>) -> Vec<Job> {
     let mut out = Vec::new();
     for (_, layer) in &page_layers(doc, page, display) {
-        collect(doc, layer, &mut out);
+        collect(doc, layer, area, &mut out);
     }
     out
 }
 
-fn collect(doc: &Document, items: &[Draw], out: &mut Vec<Job>) {
+fn collect(doc: &Document, items: &[Draw], area: Option<Rect>, out: &mut Vec<Job>) {
     for it in items {
         match it {
+            Draw::Image { rect, .. } if area.is_some_and(|a| !a.intersects(rect)) => {}
             Draw::Image { media, fx, .. } => {
                 if let Some(bytes) = doc.media.get(media) {
                     out.push((media.clone(), bytes.clone(), fx.clamped()));
                 }
             }
-            Draw::Figure { draws: items, .. } | Draw::Turned { items, .. } | Draw::Rotated { items, .. } | Draw::Clip { items, .. } => {
-                collect(doc, items, out);
-            }
+            Draw::Figure { draws: items, .. } | Draw::Clip { items, .. } => collect(doc, items, area, out),
+            // Turned, they are not where their rectangles say.
+            Draw::Turned { items, .. } | Draw::Rotated { items, .. } => collect(doc, items, None, out),
             _ => {}
         }
     }
@@ -171,9 +181,15 @@ mod tests {
             r.pixels[at] > 150 && r.pixels[at + 1] < 60
         };
         let (woken, ready) = std::sync::mpsc::channel();
-        assert!(open_pictures(&doc, &page, &opts.display, move || drop(woken.send(()))));
+        let away = letra_geom::Rect::new(0.0, 300.0, 600.0, 200.0);
+        assert!(open_pictures(&doc, &page, &opts.display, Some(away), || {}).is_none(), "it is not in that part of the page");
+        let opening = open_pictures(&doc, &page, &opts.display, Some(rect), move || {
+            let _ = woken.send(());
+        })
+        .unwrap();
         ready.recv_timeout(std::time::Duration::from_secs(60)).unwrap();
-        assert!(!opening_pictures(&doc, &page, &opts.display));
+        assert!(opening.done());
+        assert!(open_pictures(&doc, &page, &opts.display, None, || {}).is_none(), "it is open");
         assert!(red(&render_page(&doc, &page, 1.0, &opts)));
 
         // While it opens, the page shows a box and doesn't wait.
@@ -184,7 +200,7 @@ mod tests {
             *media = other.into();
         }
         lock(queue()).opening.push((other.into(), bytes.clone(), PicFx::default().clamped()));
-        assert!(opening_pictures(&doc, &page, &opts.display));
+        assert!(!open_pictures(&doc, &page, &opts.display, None, || {}).unwrap().done());
         assert!(!red(&render_page(&doc, &page, 1.0, &opts)));
         assert!(!opened(other, &bytes, PicFx::default()), "drawing the page did not open it");
         // What is not the screen always has the picture.

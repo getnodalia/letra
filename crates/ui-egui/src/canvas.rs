@@ -126,7 +126,9 @@ pub struct CanvasState {
     /// What each of `textures` shows, item by item: an edit then redraws only the rows it changed.
     inks: HashMap<usize, letra_render::PageInk>,
     /// Pages drawn with a box for a big picture that is still being opened.
-    unfinished: HashSet<usize>,
+    unfinished: HashMap<usize, letra_render::Opening>,
+    /// The same for tiles.
+    unfinished_tiles: HashMap<(usize, usize), letra_render::Opening>,
     /// Pages near the view whose big pictures are opened ahead of them.
     ahead: HashSet<usize>,
     /// Visible full-resolution tiles of pages too tall for one GPU texture.
@@ -409,7 +411,8 @@ impl Default for CanvasState {
         CanvasState {
             textures: HashMap::new(),
             inks: HashMap::new(),
-            unfinished: HashSet::new(),
+            unfinished: HashMap::new(),
+            unfinished_tiles: HashMap::new(),
             ahead: HashSet::new(),
             tiles: HashMap::new(),
             page_keys: PageKeys::default(),
@@ -1187,12 +1190,10 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
         // Only a raster of what the page shows now: a zoom that reflows the pages (Read Mode's
         // text size, Web Layout's width) renders them anew.
         // Its big pictures are open now: draw them.
-        let finish = app.canvas.unfinished.contains(&i)
-            && visible
-            && !letra_render::opening_pictures(page_doc(app), page, &page_render_options(app, dim_body).display);
+        let finish = visible && app.canvas.unfinished.get(&i).is_some_and(letra_render::Opening::done);
         fresh &= !finish;
         if !visible && !cached && !tiled && band_of(sr).intersects(ahead) && app.canvas.ahead.insert(i) {
-            letra_render::open_pictures(page_doc(app), page, &page_render_options(app, dim_body).display, waker(ui.ctx()));
+            letra_render::open_pictures(page_doc(app), page, &page_render_options(app, dim_body).display, None, waker(ui.ctx()));
         }
         let shows = if visible || cached { page_shows(app, layout, i, shown_view) } else { 0 };
         let stretched = zooming
@@ -1205,11 +1206,13 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
             opts.display.hide_object = hidden.as_ref().filter(|(page, _)| *page == i).map(|(_, p)| p.clone());
             // A page that comes into view doesn't wait for its big pictures.
             let shown = app.canvas.textures.contains_key(&i);
-            let unfinished = app.canvas.unfinished.remove(&i);
-            opts.defer_pictures =
-                !finish && (!shown || unfinished) && letra_render::open_pictures(page_doc(app), page, &opts.display, waker(ui.ctx()));
-            if opts.defer_pictures {
-                app.canvas.unfinished.insert(i);
+            let unfinished = app.canvas.unfinished.remove(&i).is_some();
+            if !finish
+                && (!shown || unfinished)
+                && let Some(opening) = letra_render::open_pictures(page_doc(app), page, &opts.display, None, waker(ui.ctx()))
+            {
+                opts.defer_pictures = true;
+                app.canvas.unfinished.insert(i, opening);
             }
             // Typing changes a few lines: only their rows are drawn again.
             let before = app.canvas.inks.remove(&i).filter(|_| shown && !unfinished);
@@ -1267,7 +1270,8 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
                 }
                 let id = (i, tile);
                 visible_tile_keys.insert(id);
-                let fresh = app.canvas.tiles.get(&id).is_some_and(|(k, _)| *k == key);
+                let finish = app.canvas.unfinished_tiles.get(&id).is_some_and(letra_render::Opening::done);
+                let fresh = !finish && app.canvas.tiles.get(&id).is_some_and(|(k, _)| *k == key);
                 if !fresh && rendered < 4 {
                     let mut opts = page_render_options(app, dim_body);
                     opts.hinting &= hinted;
@@ -1275,13 +1279,17 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
                     opts.display.hide_object = hidden.as_ref().filter(|(page, _)| *page == i).map(|(_, p)| p.clone());
                     // The tiny subtraction avoids a 1px overshoot from round-tripping f32
                     // pixels through page points and render_area's ceil() conversion.
-                    let img = letra_render::render_area(
-                        page_doc(app),
-                        page,
-                        letra_geom::Rect::new(0.0, start_px as f32 / scale_px, page.w, (height_px as f32 - 0.01).max(0.01) / scale_px),
-                        scale_px,
-                        &opts,
-                    );
+                    let area = letra_geom::Rect::new(0.0, start_px as f32 / scale_px, page.w, (height_px as f32 - 0.01).max(0.01) / scale_px);
+                    let shown = app.canvas.tiles.contains_key(&id);
+                    let unfinished = app.canvas.unfinished_tiles.remove(&id).is_some();
+                    if !finish
+                        && (!shown || unfinished)
+                        && let Some(opening) = letra_render::open_pictures(page_doc(app), page, &opts.display, Some(area), waker(ui.ctx()))
+                    {
+                        opts.defer_pictures = true;
+                        app.canvas.unfinished_tiles.insert(id, opening);
+                    }
+                    let img = letra_render::render_area(page_doc(app), page, area, scale_px, &opts);
                     let ci = page_image(&img);
                     match app.canvas.tiles.get_mut(&id) {
                         Some((k, tex)) => {
@@ -1754,9 +1762,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.canvas.textures.retain(|k, _| *k < n && geo.rects.get(*k).is_some_and(|r| r.translate(content_origin.to_vec2()).intersects(near)));
         let CanvasState { textures, inks, unfinished, ahead, .. } = &mut app.canvas;
         inks.retain(|page, _| textures.contains_key(page));
-        unfinished.retain(|page| textures.contains_key(page));
+        unfinished.retain(|page, _| textures.contains_key(page));
         ahead.retain(|k| geo.rects.get(*k).is_some_and(|r| r.translate(content_origin.to_vec2()).intersects(near)));
         app.canvas.tiles.retain(|id, _| visible_tile_keys.contains(id));
+        app.canvas.unfinished_tiles.retain(|id, _| visible_tile_keys.contains(id));
         app.canvas.page_rects = rects.clone();
         let view_rect = ui.clip_rect();
         if floating_comments(app) {

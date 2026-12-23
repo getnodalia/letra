@@ -474,14 +474,17 @@ fn ihdr_only_png(w: u32, h: u32) -> Vec<u8> {
 fn decode_budget_is_checked_from_the_header() {
     let img = image::RgbaImage::from_fn(16, 8, |x, y| image::Rgba([x as u8, y as u8, 9, 255]));
     let buf = letra_geom::picture::encode_format(&image::DynamicImage::from(img.clone()), image::ImageFormat::Png).unwrap();
-    // Decode, the RGBA conversion and the premultiplied copy are charged: two buffers at peak.
-    assert!(decode_pixmap_within(&buf, letra_doc::picfx::PicFx::default(), 1024).is_some());
-    assert!(decode_pixmap_within(&buf, letra_doc::picfx::PicFx::default(), 1023).is_none());
+    let width = |bytes: &[u8], budget| decode_pixmap_within(bytes, letra_doc::picfx::PicFx::default(), budget).map(|p| p.width());
+    // Decode, the RGBA conversion and the premultiplied copy are charged: two buffers at peak. With
+    // less, the picture is drawn smaller.
+    assert_eq!(width(&buf, 1024), Some(16));
+    assert_eq!(width(&buf, 1023), Some(8));
+    assert_eq!(width(&buf, 7), None);
     // 16-bit RGBA decodes to 8 bytes a pixel, alive with its RGBA8 copy: 12 bytes a pixel.
     let img16 = image::ImageBuffer::<image::Rgba<u16>, _>::from_fn(16, 8, |x, y| image::Rgba([x as u16 * 999, y as u16, 9, 65535]));
     let wide = letra_geom::picture::encode_format(&image::DynamicImage::ImageRgba16(img16).clone(), image::ImageFormat::Png).unwrap();
-    assert!(decode_pixmap_within(&wide, letra_doc::picfx::PicFx::default(), 1024).is_none(), "two RGBA8 buffers' worth is not enough for RGBA16");
-    assert!(decode_pixmap_within(&wide, letra_doc::picfx::PicFx::default(), 1536).is_some());
+    assert_eq!(width(&wide, 1535), Some(16), "read in rows, its RGBA8 copies still fit");
+    assert_eq!(width(&wide, 1536), Some(16));
     // A header (valid CRC) claiming 60000x60000 with no pixel data reads fine, then the budget refuses it.
     let hdr = ihdr_only_png(60_000, 60_000);
     assert_eq!(image_size(&hdr), Some((60_000, 60_000)));
@@ -572,7 +575,7 @@ fn pictures_too_large_for_the_cache_are_kept_smaller() {
     assert!(bytes <= CACHE_BYTES / 2, "{} x {}", small.width(), small.height());
     assert!(small.width() >= 3000 && small.width() == small.height(), "aspect kept");
     assert!(small.data().iter().all(|p| (p.r, p.g, p.b, p.a) == (40, 80, 120, 200)), "flat stays flat");
-    let mut cache = MediaCache { map: HashMap::new(), bytes: 0 };
+    let mut cache = MediaCache { map: HashMap::new(), bytes: 0, uses: 0 };
     // A source file larger than the whole cache (an uncompressed BMP, say) doesn't count against it.
     let src = Arc::new(vec![0u8; CACHE_BYTES + 1]);
     cache.insert("big", &src, Some(Arc::new(small)), bytes);
@@ -1146,7 +1149,7 @@ fn heavy_geometry_still_leaves_the_bitmaps_a_cacheable_size() {
     assert!(size + geometry <= CACHE_BYTES, "{size} bytes");
     // The shrunk picture is accepted by the cache and hit again.
     let src = Arc::new(vec![0u8; 1]);
-    let mut c: MediaCache<u8> = MediaCache { map: Default::default(), bytes: 0 };
+    let mut c: MediaCache<u8> = MediaCache { map: Default::default(), bytes: 0, uses: 0 };
     c.insert("heavy", &src, 7, size + geometry);
     assert_eq!(c.get("heavy", &src), Some(7));
     // Just under and just over the eighth: both shrink the bitmap to a positive size, none to nothing.

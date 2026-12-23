@@ -14,6 +14,9 @@ use nodalia_image_codecs::{
     webp_probe,
 };
 
+mod shrink;
+pub use shrink::decode_shrunk;
+
 /// Why a picture isn't decoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -104,13 +107,14 @@ fn codec_to_dynamic(img: CodecImage) -> Result<DynamicImage, Refusal> {
     let layout = img.layout();
     let st = img.sample_type();
     if st == SampleType::U8 {
-        let raw = img.data().to_vec();
+        let raw = || img.data().to_vec();
         return match layout {
-            ChannelLayout::Gray => ImageBuffer::from_raw(w, h, raw).map(DynamicImage::ImageLuma8),
-            ChannelLayout::GrayA => ImageBuffer::from_raw(w, h, raw).map(DynamicImage::ImageLumaA8),
-            ChannelLayout::Rgb => ImageBuffer::from_raw(w, h, raw).map(DynamicImage::ImageRgb8),
-            ChannelLayout::Rgba => ImageBuffer::from_raw(w, h, raw).map(DynamicImage::ImageRgba8),
-            _ => None,
+            ChannelLayout::Gray => ImageBuffer::from_raw(w, h, raw()).map(DynamicImage::ImageLuma8),
+            ChannelLayout::GrayA => ImageBuffer::from_raw(w, h, raw()).map(DynamicImage::ImageLumaA8),
+            ChannelLayout::Rgb => ImageBuffer::from_raw(w, h, raw()).map(DynamicImage::ImageRgb8),
+            ChannelLayout::Rgba => ImageBuffer::from_raw(w, h, raw()).map(DynamicImage::ImageRgba8),
+            // Inks (a scan for the press) are drawn as the colours they print.
+            _ => ImageBuffer::from_raw(w, h, img.to_rgba8()).map(DynamicImage::ImageRgba8),
         }
         .ok_or_else(|| Refusal::Broken("decoded image buffer size mismatch".into()));
     }
@@ -176,6 +180,8 @@ pub struct Probe<'a> {
     pub width: u32,
     pub height: u32,
     peak: u64,
+    /// Bytes held while it is read, before any copy of its pixels.
+    decoding: u64,
     alpha: bool,
 }
 
@@ -213,20 +219,20 @@ pub fn probe(bytes: &[u8]) -> Result<Probe<'_>, Refusal> {
         let m = png_probe::pixel_model(bytes).map_err(|_| Refusal::Broken("its PNG header can't be read".into()))?;
         let (width, height, native, alpha) = (m.width, m.height, u64::from(m.bytes_per_pixel()), m.has_alpha());
         let (width, height, peak) = sized(width, height, native, 0)?;
-        return Ok(Probe { bytes: Cow::Borrowed(bytes), format, width, height, peak, alpha });
+        return Ok(Probe { bytes: Cow::Borrowed(bytes), format, width, height, peak, decoding: decoding_bytes(width, height, native, 0), alpha });
     }
     if format == ImageFormat::WebP {
         let (width, height) = probe_size(bytes).map_err(broken)?;
         let (width, height, peak) = sized(width, height, 4, 0)?;
         let alpha = webp_probe::has_alpha(bytes).unwrap_or(false);
-        return Ok(Probe { bytes: Cow::Borrowed(bytes), format, width, height, peak, alpha });
+        return Ok(Probe { bytes: Cow::Borrowed(bytes), format, width, height, peak, decoding: decoding_bytes(width, height, 4, 0), alpha });
     }
     let info = inspect_raster(bytes).map_err(broken)?.ok_or_else(|| Refusal::Broken("its header can't be read".into()))?;
     let native = u64::from(info.channels.max(1)) * u64::from(info.bits_per_sample.max(8) / 8);
     let (width, height, peak) = sized(info.width, info.height, native, held)?;
     let alpha = matches!(info.color_type, RasterColorType::GrayAlpha | RasterColorType::Rgba | RasterColorType::CmykAlpha)
         || info.transparent_index.is_some();
-    Ok(Probe { bytes: Cow::Borrowed(bytes), format, width, height, peak, alpha })
+    Ok(Probe { bytes: Cow::Borrowed(bytes), format, width, height, peak, decoding: decoding_bytes(width, height, native, held), alpha })
 }
 
 /// [`bmp_probe::dib_to_bmp`], its failure (the BMP's bytes can't be allocated) as the refusal a
@@ -263,7 +269,7 @@ pub fn probe_dib(dib: Vec<u8>) -> Result<Probe<'static>, Refusal> {
         Err(e) => return Err(broken(e)),
     };
     let (width, height, peak) = sized(width, height, native, 0)?;
-    Ok(Probe { bytes: Cow::Owned(bmp), format: ImageFormat::Bmp, width, height, peak, alpha })
+    Ok(Probe { bytes: Cow::Owned(bmp), format: ImageFormat::Bmp, width, height, peak, decoding: decoding_bytes(width, height, native, 0), alpha })
 }
 
 /// A DIB's width and height, read by the shared BMP probe. Header sizes other than 12 (core) and
@@ -362,8 +368,7 @@ impl From<&Refusal> for DrawFailure {
     }
 }
 
-/// Decode a raster picture for drawing: the one decision the PDF export, the raster renderer and
-/// strict export's check all take. The decoder is held to `max_side` pixels a side and the header
+/// Decode a raster picture for drawing, whole. The decoder is held to `max_side` pixels a side and the header
 /// is charged against `budget` bytes before anything is allocated. A picture with no pixels or a
 /// side past `max_side` is refused.
 pub fn decode_for_drawing(bytes: &[u8], budget: u64, max_side: u32) -> Result<DynamicImage, Refusal> {
@@ -387,6 +392,19 @@ pub fn decode_for_drawing(bytes: &[u8], budget: u64, max_side: u32) -> Result<Dy
     codec_to_dynamic(img)
 }
 
+/// A document's picture for its page: whole, or as large as `budget` holds when it doesn't fit
+/// (a poster scan). `max_side` as for [`decode_for_drawing`].
+///
+/// # Errors
+///
+/// Those of [`decode_shrunk`].
+pub fn decode_for_page(bytes: &[u8], budget: u64, max_side: u32) -> Result<DynamicImage, Refusal> {
+    match decode_for_drawing(bytes, budget, max_side) {
+        Err(Refusal::TooLarge { .. }) => decode_shrunk(bytes, budget, max_side, u64::MAX),
+        img => img,
+    }
+}
+
 /// Largest page-background picture the page raster draws, in pixels (hostile files).
 pub const MAX_BACKGROUND_PIXELS: u64 = 64 * 1024 * 1024;
 
@@ -399,14 +417,15 @@ pub fn background_size(bytes: &[u8]) -> Option<(u32, u32)> {
     (w > 0 && h > 0 && u64::from(w) * u64::from(h) <= MAX_BACKGROUND_PIXELS).then_some((w, h))
 }
 
-/// Whether a raster picture decodes for drawing, by the rule the exporters use ([`probe`] within
-/// [`crate::MAX_DECODED_BYTES`], then [`decode_for_drawing`] with `max_side`).
+/// Whether a raster picture decodes for drawing, by the rule the exporters use ([`decode_for_page`]
+/// within [`crate::MAX_DECODED_BYTES`]).
 pub fn check_for_drawing(bytes: &[u8], max_side: u32) -> Result<(), DrawFailure> {
-    let fail = |r: Refusal| DrawFailure::from(&r);
-    if !probe(bytes).map_err(fail)?.fits(crate::MAX_DECODED_BYTES) {
-        return Err(DrawFailure::Undecodable);
-    }
-    decode_for_drawing(bytes, crate::MAX_DECODED_BYTES, max_side).map(|_| ()).map_err(fail)
+    decode_for_page(bytes, crate::MAX_DECODED_BYTES, max_side).map(|_| ()).map_err(|r| DrawFailure::from(&r))
+}
+
+/// Bytes held while a `width` × `height` picture is read, before any copy of its pixels.
+fn decoding_bytes(width: u32, height: u32, native: u64, held: u64) -> u64 {
+    (u64::from(width) * u64::from(height)).saturating_mul(native).saturating_add(held)
 }
 
 /// Bytes decoding a `width` × `height` picture holds at its peak: the decoder's output (`native`
