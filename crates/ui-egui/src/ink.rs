@@ -8,7 +8,7 @@
 //! Ink Replay (`draw.replay`) hides the ink on the pages and draws the strokes again here, one
 //! after another in the order they were drawn, with a bar of controls at the bottom.
 
-use egui::{Align2, Color32, Key, Painter, Pos2, Rect, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, Key, Painter, PointerButton, PointerPathKind, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use letra_doc::freeform::{InkTool, MAX_POINTS};
 use letra_engine::cmd::draw::DrawMode;
 use letra_layout::DocLayout;
@@ -53,6 +53,8 @@ struct ReplayStroke {
 pub struct InkUi {
     pub(crate) lasso: Option<LassoDrag>,
     pub(crate) replay: Option<Replay>,
+    /// The stroke under way is drawn with the eraser end of a pen.
+    eraser_end: bool,
 }
 
 /// Smallest move that adds a point to a live stroke, screen points.
@@ -78,66 +80,80 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
         app.canvas.erasing = None;
         return false;
     }
-    let (pressed, down, released, at) =
-        ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.latest_pos()));
-    let starts = pressed && resp.contains_pointer();
-    match mode {
-        DrawMode::Pen(tool) => {
-            if starts && let Some((page, x, y)) = at.and_then(|p| page_at(rects, layout, scale, p)) {
-                app.canvas.ink = Some(InkDrag { page, tool, pts: vec![[x, y]] });
-            } else if down
-                && let Some(p) = at
-                && let Some(d) = app.canvas.ink.as_mut()
-                && let Some((x, y)) = on_page(rects, layout, scale, d.page, p)
-            {
-                let far = d.pts.last().is_none_or(|[lx, ly]| ((x - lx).powi(2) + (y - ly).powi(2)).sqrt() * scale >= MIN_STEP_PX);
-                if far && d.pts.len() < MAX_POINTS {
-                    d.pts.push([x, y]);
-                }
-            }
-            if released && let Some(d) = app.canvas.ink.take() {
-                let _ = app.run("draw.stroke", json!({"page": d.page, "points": d.pts, "tool": d.tool.name()}));
-            }
+    // Every point the pointer went through: with one a frame, a quick stroke has corners.
+    let path = ui.input(egui::InputState::pointer_path);
+    if let Some(q) = path.iter().find(|q| q.kind == PointerPathKind::Pressed(PointerButton::Primary)) {
+        // The eraser end of a pen erases, whichever pen is in hand.
+        app.canvas.ink_ui.eraser_end = q.is_eraser() && matches!(mode, DrawMode::Pen(_));
+    }
+    for q in &path {
+        let (starts, released) = match q.kind {
+            PointerPathKind::Pressed(PointerButton::Primary) => (resp.contains_pointer(), false),
+            PointerPathKind::Released(PointerButton::Primary) => (false, true),
+            PointerPathKind::Moved => (false, false),
+            _ => continue,
+        };
+        let at = (starts, released, q.pos);
+        match mode {
+            DrawMode::Pen(_) if app.canvas.ink_ui.eraser_end => erase_pointer(app, at, rects, layout, scale),
+            DrawMode::Pen(tool) => pen_pointer(app, tool, at, rects, layout, scale),
+            DrawMode::Eraser => erase_pointer(app, at, rects, layout, scale),
+            DrawMode::Lasso => lasso_pointer(app, at, rects, layout, scale),
+            DrawMode::Select => {}
         }
-        DrawMode::Eraser => {
-            if starts {
-                app.canvas.erasing = Some(false);
-            }
-            if (starts || down)
-                && let Some(erased) = app.canvas.erasing
-                && let Some((page, x, y)) = at.and_then(|p| page_at(rects, layout, scale, p))
-                && letra_engine::cmd::draw::ink_at(&mut app.session, page, x, y).is_some()
-            {
-                // The first stroke a drag erases starts an undo step; the rest join it.
-                if erased {
-                    app.session.join_next_undo();
-                }
-                if app.run("draw.erase", json!({"page": page, "x": x, "y": y})).is_ok() {
-                    app.canvas.erasing = Some(true);
-                }
-            }
-            if released {
-                app.canvas.erasing = None;
-            }
-        }
-        DrawMode::Lasso => lasso_pointer(app, (starts, down, released, at), rects, layout, scale),
-        DrawMode::Select => {}
     }
     true
 }
 
-fn lasso_pointer(app: &mut WordApp, (starts, down, released, at): (bool, bool, bool, Option<Pos2>), rects: &[Rect], layout: &DocLayout, scale: f32) {
-    if starts && let Some((page, x, y)) = at.and_then(|p| page_at(rects, layout, scale, p)) {
+/// One point of the pointer: whether it starts or ends a stroke, and where it is on the screen.
+type At = (bool, bool, Pos2);
+
+fn pen_pointer(app: &mut WordApp, tool: InkTool, (starts, released, p): At, rects: &[Rect], layout: &DocLayout, scale: f32) {
+    if starts && let Some((page, x, y)) = page_at(rects, layout, scale, p) {
+        app.canvas.ink = Some(InkDrag { page, tool, pts: vec![[x, y]] });
+    } else if let Some(d) = app.canvas.ink.as_mut()
+        && let Some((x, y)) = on_page(rects, layout, scale, d.page, p)
+    {
+        let far = d.pts.last().is_none_or(|[lx, ly]| ((x - lx).powi(2) + (y - ly).powi(2)).sqrt() * scale >= MIN_STEP_PX);
+        if far && d.pts.len() < MAX_POINTS {
+            d.pts.push([x, y]);
+        }
+    }
+    if released && let Some(d) = app.canvas.ink.take() {
+        let _ = app.run("draw.stroke", json!({"page": d.page, "points": d.pts, "tool": d.tool.name()}));
+    }
+}
+
+fn erase_pointer(app: &mut WordApp, (starts, released, p): At, rects: &[Rect], layout: &DocLayout, scale: f32) {
+    if starts {
+        app.canvas.erasing = Some(false);
+    }
+    if let Some(erased) = app.canvas.erasing
+        && let Some((page, x, y)) = page_at(rects, layout, scale, p)
+        && letra_engine::cmd::draw::ink_at(&mut app.session, page, x, y).is_some()
+    {
+        // The first stroke a drag erases starts an undo step; the rest join it.
+        if erased {
+            app.session.join_next_undo();
+        }
+        if app.run("draw.erase", json!({"page": page, "x": x, "y": y})).is_ok() {
+            app.canvas.erasing = Some(true);
+        }
+    }
+    if released {
+        app.canvas.erasing = None;
+    }
+}
+
+fn lasso_pointer(app: &mut WordApp, (starts, released, p): At, rects: &[Rect], layout: &DocLayout, scale: f32) {
+    if starts && let Some((page, x, y)) = page_at(rects, layout, scale, p) {
         // A press on the selection drags it; anywhere else starts a new loop.
         let grab = letra_engine::cmd::draw::lasso_bounds(&app.session, layout).is_some_and(|(bp, r)| {
             bp == page && x >= r.x - GRAB_SLOP && x <= r.right() + GRAB_SLOP && y >= r.y - GRAB_SLOP && y <= r.bottom() + GRAB_SLOP
         });
         app.canvas.ink_ui.lasso =
             Some(if grab { LassoDrag::Move { page, from: [x, y], to: [x, y] } } else { LassoDrag::Loop { page, pts: vec![[x, y]] } });
-    } else if down
-        && let Some(p) = at
-        && let Some(d) = app.canvas.ink_ui.lasso.as_mut()
-    {
+    } else if let Some(d) = app.canvas.ink_ui.lasso.as_mut() {
         match d {
             LassoDrag::Loop { page, pts } => {
                 if let Some((x, y)) = on_page(rects, layout, scale, *page, p) {
