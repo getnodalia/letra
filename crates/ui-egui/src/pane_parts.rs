@@ -7,6 +7,7 @@ use egui::{Color32, Response, Sense, Ui, WidgetInfo, vec2};
 use nodalia_theme::for_egui::control_fills;
 use nodalia_theme::office::Look;
 use nodalia_theme::office_chrome;
+use nodalia_theme::office_prefs::selected_fill;
 use serde_json::Value;
 
 use crate::theme::{ndl, regular, semibold};
@@ -191,6 +192,159 @@ pub(crate) fn button_pair(ui: &mut Ui, look: &Look, labels: [&str; 2]) -> Option
     .inner
 }
 
+/// A pane's tabs in one rounded track, `(value, label)` each; they take further lines when their
+/// whole labels need them. Returns the one pressed.
+pub(crate) fn tabs<'a>(ui: &mut Ui, look: &Look, current: &str, items: &[(&'a str, &str)]) -> Option<&'a str> {
+    const PAD: f32 = 3.0;
+    const HEIGHT: f32 = 26.0;
+    const LABEL_PAD: f32 = 8.0;
+    let p = &look.palette;
+    let rtl = crate::rtl::flows(ui);
+    let room = (ui.available_width() - 2.0 * PAD).max(20.0);
+    let needs = |label: &str| {
+        let text = ui.painter().layout_no_wrap(label.to_string(), semibold(12.5), Color32::PLACEHOLDER);
+        (text.size().x + 2.0 * LABEL_PAD).min(room)
+    };
+    let mut lines: Vec<Vec<(&'a str, &str, f32)>> = vec![Vec::new()];
+    let mut used = 0.0;
+    for (value, label) in items {
+        let need = needs(label);
+        if used > 0.0 && used + need > room {
+            lines.push(Vec::new());
+            used = 0.0;
+        }
+        used += need;
+        if let Some(line) = lines.last_mut() {
+            line.push((value, label, need));
+        }
+    }
+    let (track, _) = ui.allocate_exact_size(vec2(room + 2.0 * PAD, HEIGHT * lines.len() as f32 + 2.0 * PAD), Sense::hover());
+    ui.painter().rect_filled(track, RADIUS + PAD, ndl(control_fills(p)[0]));
+    let mut picked = None;
+    for (row, line) in lines.iter().enumerate() {
+        let spare = (room - line.iter().map(|(_, _, need)| need).sum::<f32>()) / line.len().max(1) as f32;
+        let mut inset = PAD;
+        for (value, label, need) in line {
+            let size = vec2(need + spare, HEIGHT);
+            let top = track.top() + PAD + HEIGHT * row as f32;
+            let at = egui::Rect::from_min_size(egui::pos2(crate::rtl::lead_left(rtl, track, inset, size.x), top), size);
+            inset += size.x;
+            let r = ui.interact(at, ui.make_persistent_id(("pane_tab", *value)), Sense::click());
+            let selected = current == *value;
+            r.widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, *label));
+            if selected {
+                ui.painter().rect_filled(at, RADIUS, ndl(selected_fill(p)));
+            } else if r.hovered() {
+                ui.painter().rect_filled(at, RADIUS, ndl(control_fills(p)[1]));
+            }
+            focus_ring(ui, look, at, &r);
+            let ink = ndl(if selected { p.accent_text } else { p.text_secondary });
+            let font = if selected { semibold(12.5) } else { regular(12.5) };
+            let mut job = egui::text::LayoutJob::simple_singleline((*label).to_string(), font, ink);
+            job.wrap = egui::text::TextWrapping::truncate_at_width((size.x - LABEL_PAD).max(10.0));
+            let galley = ui.painter().layout_job(job);
+            ui.painter().galley(at.center() - galley.size() / 2.0, galley, ink);
+            if r.clicked() && !selected {
+                picked = Some(*value);
+            }
+        }
+    }
+    picked
+}
+
+/// A row of a list: its name on one line and a small `mark` at the end. The chosen one is tinted.
+pub(crate) fn list_row(ui: &mut Ui, look: &Look, name: &str, mark: &str, selected: bool) -> Response {
+    const PAD: f32 = 8.0;
+    const MARK: f32 = 16.0;
+    let p = &look.palette;
+    let rtl = crate::rtl::flows(ui);
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name));
+    if !ui.is_rect_visible(rect) {
+        return r;
+    }
+    row_fill(ui, look, rect, &r, selected);
+    let ink = ndl(if selected { p.accent_text } else { p.text_primary });
+    let font = if selected { semibold(12.5) } else { regular(12.5) };
+    let mut job = egui::text::LayoutJob::simple_singleline(name.to_string(), font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 3.0 * PAD - MARK).max(20.0));
+    let galley = ui.painter().layout_job(job);
+    text_at(ui, rtl, rect, PAD, rect.center().y - galley.size().y / 2.0, galley);
+    let at = egui::Rect::from_min_size(egui::pos2(crate::rtl::lead_left(!rtl, rect, PAD, MARK), rect.top()), vec2(MARK, rect.height()));
+    let layout = egui::Layout::centered_and_justified(egui::Direction::LeftToRight);
+    let text = egui::RichText::new(mark).font(regular(12.0)).color(ndl(p.text_secondary));
+    ui.new_child(egui::UiBuilder::new().max_rect(at).layout(layout)).add(egui::Label::new(text).selectable(false));
+    r
+}
+
+/// A card that is one button with `text`, laid out over as many lines as it needs.
+pub(crate) fn text_card(ui: &mut Ui, look: &Look, mut text: egui::text::LayoutJob) -> Response {
+    let rtl = crate::rtl::flows(ui);
+    let width = ui.available_width();
+    text.wrap.max_width = (width - 2.0 * CARD_PAD).max(20.0);
+    let name = text.text.clone();
+    let galley = ui.painter().layout_job(text);
+    let (rect, r) = ui.allocate_exact_size(vec2(width, galley.size().y + 2.0 * CARD_PAD), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
+    card_fill(ui, look, rect, &r);
+    text_at(ui, rtl, rect, CARD_PAD, rect.top() + CARD_PAD, galley);
+    r
+}
+
+/// A page's picture over its number, `size` big and in the middle of the pane; the chosen one is
+/// tinted. `picture` gives the texture, and is asked only for one in view.
+pub(crate) fn page_tile(
+    ui: &mut Ui,
+    look: &Look,
+    (name, number): (&str, &str),
+    size: egui::Vec2,
+    selected: bool,
+    picture: impl FnOnce(&egui::Context) -> Option<egui::TextureId>,
+) -> Response {
+    const PAD: f32 = 8.0;
+    const NUMBER: f32 = 20.0;
+    let p = &look.palette;
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size.y + PAD + NUMBER), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name));
+    if !ui.is_rect_visible(rect) {
+        return r;
+    }
+    row_fill(ui, look, rect, &r, selected);
+    let at = egui::Rect::from_min_size(egui::pos2(rect.center().x - size.x / 2.0, rect.top() + PAD), size);
+    ui.painter().rect_filled(at.expand(1.0), 1.0, ndl(p.border_subtle));
+    match picture(ui.ctx()) {
+        Some(texture) => {
+            let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().image(texture, at, whole, Color32::WHITE);
+        }
+        None => {
+            ui.painter().rect_filled(at, 0.0, ndl(control_fills(p)[0]));
+        }
+    }
+    let ink = ndl(if selected { p.accent_text } else { p.text_secondary });
+    let galley = ui.painter().layout_no_wrap(number.to_string(), if selected { semibold(12.0) } else { regular(12.0) }, ink);
+    let middle = egui::pos2(rect.center().x, rect.bottom() - NUMBER / 2.0);
+    ui.painter().galley(middle - galley.size() / 2.0, galley, ink);
+    r
+}
+
+/// Paints a list row's fill: tinted when chosen, a step off the panel under the pointer.
+fn row_fill(ui: &Ui, look: &Look, rect: egui::Rect, r: &Response, selected: bool) {
+    let p = &look.palette;
+    if selected {
+        ui.painter().rect_filled(rect, RADIUS, ndl(p.accent_subtle));
+    } else if r.hovered() {
+        ui.painter().rect_filled(rect, RADIUS, ndl(control_fills(p)[0]));
+    }
+    focus_ring(ui, look, rect, r);
+}
+
+fn focus_ring(ui: &Ui, look: &Look, rect: egui::Rect, r: &Response) {
+    if r.has_focus() {
+        ui.painter().rect_stroke(rect, RADIUS, egui::Stroke::new(1.5, ndl(look.palette.border_focus)), egui::StrokeKind::Inside);
+    }
+}
+
 /// The row that opens and closes a group: its icon in its colour, its name and count, a chevron.
 fn group_header(ui: &mut Ui, look: &Look, icon: &str, ink: Color32, title: &str, open: bool) -> Response {
     let p = &look.palette;
@@ -348,9 +502,7 @@ fn card_fill(ui: &Ui, look: &Look, rect: egui::Rect, r: &Response) {
         rest
     };
     ui.painter().rect_filled(rect, RADIUS, fill);
-    if r.has_focus() {
-        ui.painter().rect_stroke(rect, RADIUS, egui::Stroke::new(1.5, ndl(p.border_focus)), egui::StrokeKind::Inside);
-    }
+    focus_ring(ui, look, rect, r);
 }
 
 /// A flat square button of `side` pt with NDL's icon `name`, at the end of the room left in `ui`

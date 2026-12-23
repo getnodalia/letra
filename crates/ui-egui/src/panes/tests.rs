@@ -322,9 +322,9 @@ fn pane_controls_are_fills_without_an_outline() {
     app.run("insert.shape", serde_json::json!({"kind": "rectangle"})).unwrap();
     app.restrict =
         crate::dialogs_review::RestrictPane { open: true, formatting: true, show_styles: true, editing: true, asking: true, ..Default::default() };
-    let panes = [Pane::Proofing, Pane::StyleInspector, Pane::RestrictEditing, Pane::FormatShape, Pane::AltText];
+    let panes = [Pane::Proofing, Pane::StyleInspector, Pane::RestrictEditing, Pane::FormatShape, Pane::AltText, Pane::Navigation, Pane::Styles];
     let mut frames = 0;
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1500.0, 900.0)).build_ui_state(
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(2100.0, 900.0)).build_ui_state(
         move |ui, app: &mut crate::WordApp| {
             frames += 1;
             if frames == 1 {
@@ -352,6 +352,81 @@ fn pane_controls_are_fills_without_an_outline() {
     let mut found = Vec::new();
     h.output().shapes.iter().for_each(|s| outlined(&s.shape, &mut found));
     assert!(found.is_empty(), "outlined: {found:?}");
+}
+
+/// The Pages tab shows a picture of each page, one more a frame, and a press on one goes to it.
+/// Editing a page draws its picture again.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn the_pages_tab_pictures_the_pages_and_goes_to_them() {
+    use egui_kittest::kittest::Queryable;
+    let text = vec!["A line of the handbook."; 120].join("\n");
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text(&text)), crate::Services::default());
+    app.ui.nav_tab = "pages".into();
+    let pages = app.session.layout().pages.len();
+    assert!(pages >= 3, "{pages}");
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(260.0, 2400.0)).build_ui_state(
+        move |ui, app: &mut crate::WordApp| {
+            if !fonts {
+                crate::theme::install_fonts(ui.ctx());
+                fonts = true;
+                return;
+            }
+            Content { app, style: None }.body(ui, &Pane::Navigation);
+        },
+        app,
+    );
+    let pictures = |h: &egui_kittest::Harness<crate::WordApp>| -> Vec<egui::TextureId> {
+        fn textured(shape: &egui::Shape, out: &mut Vec<egui::TextureId>) {
+            match shape {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => out.push(m.texture_id),
+                egui::Shape::Rect(r) => out.extend(r.brush.as_ref().map(|b| b.fill_texture_id)),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| textured(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        h.output().shapes.iter().for_each(|s| textured(&s.shape, &mut out));
+        out
+    };
+    h.run_steps(pages + 3);
+    let before = pictures(&h);
+    assert_eq!(before.len(), pages, "a picture for each page");
+    h.get_by_label("Page 2").click();
+    h.run_steps(3);
+    let caret = h.state().session.sel.focus.clone();
+    assert_eq!(h.state_mut().session.layout().page_of(&caret), Some(1), "the caret is on page 2");
+    h.state_mut().run("text.insert", serde_json::json!({"text": "New words "})).unwrap();
+    h.run_steps(pages + 3);
+    let after = pictures(&h);
+    assert_eq!(after.len(), pages);
+    assert_ne!(after[1], before[1], "the edited page is drawn again");
+    assert_eq!(after[0], before[0], "a page that did not change is kept");
+}
+
+/// The Styles pane opens on the style of the text, wherever it is in the list.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn the_styles_pane_scrolls_to_the_current_style() {
+    use egui_kittest::kittest::Queryable;
+    let mut app = crate::WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hello")), crate::Services::default());
+    app.run("para.style", serde_json::json!({"style": "Title"})).unwrap();
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(260.0, 420.0)).build_ui_state(
+        move |ui, app: &mut crate::WordApp| {
+            if !fonts {
+                crate::theme::install_fonts(ui.ctx());
+                fonts = true;
+                return;
+            }
+            super::styles(app, ui);
+        },
+        app,
+    );
+    h.run_steps(30);
+    let row = h.get_by_label("Title").rect();
+    assert!(row.top() > 180.0 && row.bottom() < 420.0, "Title is out of view: {row:?}");
 }
 
 /// Two buttons share a line only while both labels are whole; longer ones are stacked, not cut.
