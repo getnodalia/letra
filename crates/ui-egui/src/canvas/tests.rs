@@ -5820,3 +5820,37 @@ fn a_linked_text_box_shows_and_follows_its_link_from_inside() {
     let (start, _) = letra_engine::cmd::insert::bookmark_range(&s.doc, "Spot").unwrap();
     assert!(s.sel.is_collapsed() && s.sel.focus == start, "the caret went to the bookmark: {:?}", s.sel);
 }
+
+/// A big picture doesn't hold up the page it is on: the page shows at once with a box in its
+/// place, and is drawn once more when the picture is open.
+#[test]
+fn a_big_picture_opens_behind_its_page() {
+    let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Default::default());
+    let img = image::RgbaImage::from_fn(1600, 1200, |x, y| image::Rgba([(x % 251) as u8, (y % 241) as u8, 90, 255]));
+    let png = letra_geom::picture::encode_format(&image::DynamicImage::ImageRgba8(img), image::ImageFormat::Png).unwrap();
+    a.run("insert.picture", json!({"data": letra_engine::cmd::insert::base64_encode(&png), "width": 160})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    let mut waited = h.state().canvas.unfinished.contains(&0);
+    for _ in 0..2000 {
+        h.step();
+        waited |= h.state().canvas.unfinished.contains(&0);
+        if waited && h.state().canvas.unfinished.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(waited, "the page was drawn before its picture was open");
+    assert!(h.state().canvas.unfinished.is_empty(), "and again after");
+    let rasters = h.state().canvas.rasters;
+    for _ in 0..5 {
+        h.step();
+    }
+    assert_eq!(h.state().canvas.rasters, rasters, "then it stays as it is");
+}

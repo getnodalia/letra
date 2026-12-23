@@ -416,6 +416,7 @@ Imported Word 97–2003 `.doc`/`.dot` files now ask for a supported DOCX target 
 - 2026-10-15: Find opens Navigation on Results; editing the query restores Results after manual Headings/Pages navigation. Typed and selected-text searches retain document contents (#2096).
 
 | Date | What landed |
+| 2026-12-22 | minor | Progress log: an edit redraws only the rows of the page it changed, and big photos open in the background (0.19.0) |
 | 2026-11-17 | trivial | Progress log: file formats, codecs and protocols come from nodalia-libs (#778) |
 | 2026-11-15 | trivial | Progress log: Get the Missing Fonts (download pages for missing fonts their publisher gives away) |
 | 2026-11-05 | trivial | Progress log: ODT documents keep their language (gap 19) |

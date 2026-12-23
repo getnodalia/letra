@@ -569,12 +569,25 @@ pub(crate) fn draw_page_picture(ctx: &mut RenderContext, doc: &Document, page: &
 }
 
 pub(crate) fn pixmap_for(doc: &Document, key: &str, fx: letra_doc::picfx::PicFx) -> Option<Arc<Pixmap>> {
-    let bytes = doc.media.get(key)?;
+    open_picture(key, doc.media.get(key)?, fx)
+}
+
+/// The name a picture is cached under with `fx` applied.
+fn cache_key(key: &str, fx: letra_doc::picfx::PicFx) -> std::borrow::Cow<'_, str> {
     // Corrected pixels are cached apart from the picture's own (the same picture can be shown
     // both ways).
+    if fx.changes_pixels() { std::borrow::Cow::Owned(format!("{key}#fx{},{}", fx.bright, fx.contrast)) } else { std::borrow::Cow::Borrowed(key) }
+}
+
+/// Is this picture decoded already (or known not to decode)?
+pub(crate) fn opened(key: &str, bytes: &Arc<Vec<u8>>, fx: letra_doc::picfx::PicFx) -> bool {
+    lock(images()).get(&cache_key(key, fx.clamped()), bytes).is_some()
+}
+
+/// [`pixmap_for`] of a picture's bytes: from the cache, or decoded into it.
+pub(crate) fn open_picture(key: &str, bytes: &Arc<Vec<u8>>, fx: letra_doc::picfx::PicFx) -> Option<Arc<Pixmap>> {
     let fx = fx.clamped();
-    let cache_key =
-        if fx.changes_pixels() { std::borrow::Cow::Owned(format!("{key}#fx{},{}", fx.bright, fx.contrast)) } else { std::borrow::Cow::Borrowed(key) };
+    let cache_key = cache_key(key, fx);
     if let Some(v) = lock(images()).get(&cache_key, bytes) {
         return v;
     }

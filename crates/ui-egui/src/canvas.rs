@@ -91,6 +91,8 @@ const TILE_HEIGHT_PX: usize = 1024;
 /// Page textures are kept for pages within this many viewport heights of the view; farther ones
 /// are rendered again when they come back.
 const TEXTURE_KEEP_SCREENS: f32 = 3.0;
+/// Big pictures are opened for pages within this many viewport heights of the view.
+const AHEAD_SCREENS: f32 = 2.0;
 
 /// The document's scroll bars (#5746): solid, so they show wherever the pointer is (egui's
 /// floating ones are invisible until the pointer nears them), and with their margin exactly as
@@ -121,6 +123,12 @@ pub struct CanvasState {
     /// raster scale; what the page showed ([`page_shows`]) doesn't, so a zoom can tell whether
     /// a raster may stand in for the page at another size.
     textures: HashMap<usize, (u64, u64, TextureHandle)>,
+    /// What each of `textures` shows, item by item: an edit then redraws only the rows it changed.
+    inks: HashMap<usize, letra_render::PageInk>,
+    /// Pages drawn with a box for a big picture that is still being opened.
+    unfinished: HashSet<usize>,
+    /// Pages near the view whose big pictures are opened ahead of them.
+    ahead: HashSet<usize>,
     /// Visible full-resolution tiles of pages too tall for one GPU texture.
     tiles: HashMap<(usize, usize), (u64, TextureHandle)>,
     /// Page content fingerprints of the current layout, for the texture cache (#811).
@@ -400,6 +408,9 @@ impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
             textures: HashMap::new(),
+            inks: HashMap::new(),
+            unfinished: HashSet::new(),
+            ahead: HashSet::new(),
             tiles: HashMap::new(),
             page_keys: PageKeys::default(),
             markup_facts: std::cell::Cell::new(None),
@@ -1116,6 +1127,12 @@ fn draw_page_gridlines(app: &WordApp, painter: &egui::Painter, t: &Tokens, page:
     }
 }
 
+/// Paints again once a picture is open.
+fn waker(ctx: &egui::Context) -> impl Fn() + Clone + Send + 'static {
+    let ctx = ctx.clone();
+    move || ctx.request_repaint()
+}
+
 fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
     let PagePaint {
         app,
@@ -1139,6 +1156,8 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
     let mut visible_tile_keys = HashSet::new();
     let mut rendered = 0;
     let mut rects = Vec::with_capacity(geo.rects.len());
+    let clip = ui.clip_rect();
+    let ahead = clip.expand2(vec2(0.0, clip.height() * AHEAD_SCREENS));
     for (i, pr) in geo.rects.iter().enumerate() {
         let sr = pr.translate(content_origin.to_vec2());
         let Some(page) = layout.pages.get(i) else { continue };
@@ -1167,6 +1186,14 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
         // screen): it is rendered once the zoom stops, or before stretching softens it too much.
         // Only a raster of what the page shows now: a zoom that reflows the pages (Read Mode's
         // text size, Web Layout's width) renders them anew.
+        // Its big pictures are open now: draw them.
+        let finish = app.canvas.unfinished.contains(&i)
+            && visible
+            && !letra_render::opening_pictures(page_doc(app), page, &page_render_options(app, dim_body).display);
+        fresh &= !finish;
+        if !visible && !cached && !tiled && band_of(sr).intersects(ahead) && app.canvas.ahead.insert(i) {
+            letra_render::open_pictures(page_doc(app), page, &page_render_options(app, dim_body).display, waker(ui.ctx()));
+        }
         let shows = if visible || cached { page_shows(app, layout, i, shown_view) } else { 0 };
         let stretched = zooming
             && !forced
@@ -1176,18 +1203,32 @@ fn paint_pages(pass: PagePaint<'_>) -> PagePaintOutput {
             opts.hinting &= hinted;
             // Only on the page it is on: the `Pos` can't match an object of another page.
             opts.display.hide_object = hidden.as_ref().filter(|(page, _)| *page == i).map(|(_, p)| p.clone());
-            let img = letra_render::render_page(page_doc(app), page, scale_px, &opts);
-            let ci = page_image(&img);
-            match app.canvas.textures.get_mut(&i) {
-                Some((k, showed, tex)) => {
-                    tex.set(ci, egui::TextureOptions::LINEAR);
-                    *k = key;
-                    *showed = shows;
+            // A page that comes into view doesn't wait for its big pictures.
+            let shown = app.canvas.textures.contains_key(&i);
+            let unfinished = app.canvas.unfinished.remove(&i);
+            opts.defer_pictures =
+                !finish && (!shown || unfinished) && letra_render::open_pictures(page_doc(app), page, &opts.display, waker(ui.ctx()));
+            if opts.defer_pictures {
+                app.canvas.unfinished.insert(i);
+            }
+            // Typing changes a few lines: only their rows are drawn again.
+            let before = app.canvas.inks.remove(&i).filter(|_| shown && !unfinished);
+            let (redraw, ink) = letra_render::render_page_again(page_doc(app), page, scale_px, &opts, before.as_ref());
+            app.canvas.inks.insert(i, ink);
+            match (redraw, app.canvas.textures.get_mut(&i)) {
+                (letra_render::Redraw::Page(img), Some((_, _, tex))) => tex.set(page_image(&img), egui::TextureOptions::LINEAR),
+                (letra_render::Redraw::Band { top, rows }, Some((_, _, tex))) => {
+                    tex.set_partial([0, top as usize], page_image(&rows), egui::TextureOptions::LINEAR);
                 }
-                None => {
-                    let tex = ui.ctx().load_texture(format!("page{i}"), ci, egui::TextureOptions::LINEAR);
+                (letra_render::Redraw::Page(img), None) => {
+                    let tex = ui.ctx().load_texture(format!("page{i}"), page_image(&img), egui::TextureOptions::LINEAR);
                     app.canvas.textures.insert(i, (key, shows, tex));
                 }
+                (letra_render::Redraw::Band { .. } | letra_render::Redraw::Nothing, _) => {}
+            }
+            if let Some((k, showed, _)) = app.canvas.textures.get_mut(&i) {
+                *k = key;
+                *showed = shows;
             }
             rendered += 1;
             app.canvas.rasters += 1;
@@ -1711,6 +1752,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         let clip = ui.clip_rect();
         let near = clip.expand2(vec2(clip.width(), clip.height() * TEXTURE_KEEP_SCREENS));
         app.canvas.textures.retain(|k, _| *k < n && geo.rects.get(*k).is_some_and(|r| r.translate(content_origin.to_vec2()).intersects(near)));
+        let CanvasState { textures, inks, unfinished, ahead, .. } = &mut app.canvas;
+        inks.retain(|page, _| textures.contains_key(page));
+        unfinished.retain(|page| textures.contains_key(page));
+        ahead.retain(|k| geo.rects.get(*k).is_some_and(|r| r.translate(content_origin.to_vec2()).intersects(near)));
         app.canvas.tiles.retain(|id, _| visible_tile_keys.contains(id));
         app.canvas.page_rects = rects.clone();
         let view_rect = ui.clip_rect();
