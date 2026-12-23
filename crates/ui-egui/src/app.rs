@@ -278,6 +278,11 @@ impl WordApp {
             self.applied_editing = Some((lang, editing));
         }
         options::sync(self);
+        // Number fields and sliders write and read the region's decimal mark too (#838).
+        let decimal = options::decimal();
+        if ctx.options(|o| o.decimal_separator) != decimal {
+            ctx.options_mut(|o| o.decimal_separator = decimal);
+        }
         self.settle_async_saves();
         // The assistant's answers and tool calls arrive between frames and run here, on this thread.
         #[cfg(not(target_arch = "wasm32"))]
