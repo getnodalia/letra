@@ -8,10 +8,12 @@
 use egui::{Ui, vec2};
 use letra_engine::Password;
 use letra_engine::cmd::tools::AutoCorrectPrefs;
+use nodalia_theme::office::Look;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::WordApp;
+use crate::pane_parts as parts;
 use crate::theme::{Tokens, semibold};
 
 #[derive(Clone, Debug, Serialize)]
@@ -617,17 +619,19 @@ fn listed_styles(app: &WordApp) -> Vec<(String, String)> {
 pub fn restrict_pane(app: &mut WordApp, ui: &mut Ui) {
     let mut st = std::mem::take(&mut app.restrict);
     let enforced = app.session.doc.settings.protection.clone();
-    egui::ScrollArea::vertical().id_salt("restrict_pane").show(ui, |ui| match &enforced {
-        Some(mode) => enforced_ui(app, ui, &mut st, mode),
-        None => setup_ui(app, ui, &mut st),
+    let look = crate::backstage::look(ui);
+    parts::pane_style(ui, &look);
+    egui::ScrollArea::vertical().id_salt("restrict_pane").auto_shrink([false, true]).show(ui, |ui| match &enforced {
+        Some(mode) => enforced_ui(app, ui, &look, &mut st, mode),
+        None => setup_ui(app, ui, &look, &mut st),
     });
     app.restrict = st;
 }
 
-fn setup_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane) {
-    heading(ui, "1. Formatting restrictions");
+fn setup_ui(app: &mut WordApp, ui: &mut Ui, look: &Look, st: &mut RestrictPane) {
+    parts::heading(ui, look, tl!("1. Formatting restrictions"));
     ui.checkbox(&mut st.formatting, tl!("Limit formatting to a selection of styles"));
-    if st.formatting && ui.small_button(tl!("Settings…")).clicked() {
+    if st.formatting && parts::quiet_button(ui, look, tl!("Settings…"), ui.available_width(), 28.0).clicked() {
         st.show_styles = !st.show_styles;
     }
     let styles = listed_styles(app);
@@ -638,46 +642,42 @@ fn setup_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane) {
     }
     if st.formatting && st.show_styles {
         let allowed = st.allowed.get_or_insert_with(Vec::new);
-        ui.label(egui::RichText::new(tl!("Checked styles are allowed:")).small());
-        ui.horizontal_wrapped(|ui| {
-            if ui.small_button(tl!("All")).clicked() {
-                *allowed = styles.iter().map(|(id, _)| id.clone()).collect();
-            }
-            if ui.small_button(tl!("None")).clicked() {
-                allowed.clear();
-            }
-        });
-        egui::ScrollArea::vertical().id_salt("restrict_styles").max_height(160.0).show(ui, |ui| {
-            for (id, name) in &styles {
-                let mut on = allowed.contains(id);
-                if ui.checkbox(&mut on, tl!(name.as_str())).changed() {
-                    if on {
-                        allowed.push(id.clone());
-                    } else {
-                        allowed.retain(|x| x != id);
+        ui.add_space(4.0);
+        parts::note(ui, look, tl!("Checked styles are allowed:"));
+        match parts::button_pair(ui, look, [tl!("All"), tl!("None")]) {
+            Some(0) => *allowed = styles.iter().map(|(id, _)| id.clone()).collect(),
+            Some(_) => allowed.clear(),
+            None => {}
+        }
+        parts::filled_card(ui, look, |ui| {
+            egui::ScrollArea::vertical().id_salt("restrict_styles").max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
+                for (id, name) in &styles {
+                    let mut on = allowed.contains(id);
+                    if ui.checkbox(&mut on, tl!(name.as_str())).changed() {
+                        if on {
+                            allowed.push(id.clone());
+                        } else {
+                            allowed.retain(|x| x != id);
+                        }
                     }
                 }
-            }
+            });
         });
     }
-    heading(ui, "2. Editing restrictions");
+    ui.add_space(parts::SECTION_GAP);
+    parts::heading(ui, look, tl!("2. Editing restrictions"));
     let editing = ui.checkbox(&mut st.editing, tl!("Only allow this kind of editing:"));
     ui.add_enabled_ui(st.editing, |ui| {
-        let current = EDIT_MODES.get(st.mode).map(|m| m.1).unwrap_or("");
-        let combo = nodalia_ui::ComboBox::from_id_salt("restrict_mode").selected_text(tl!(current)).width(ui.available_width().min(220.0)).show_ui(
-            ui,
-            |ui| {
-                for (i, (_, label)) in EDIT_MODES.iter().enumerate() {
-                    ui.selectable_value(&mut st.mode, i, tl!(label));
-                }
-            },
-        );
-        combo.response.labelled_by(editing.id);
+        let modes = EDIT_MODES.map(|(_, label)| tl!(label));
+        if let Some(mode) = parts::dropdown(ui, "restrict_mode", editing.id, &modes, st.mode) {
+            st.mode = mode;
+        }
     });
     let mode = EDIT_MODES.get(st.mode).map(|m| m.0).unwrap_or("readOnly");
     if st.editing && matches!(mode, "readOnly" | "comments") {
-        heading(ui, "Exceptions (optional)");
-        ui.label(egui::RichText::new(tl!("Select text, then tick who can still edit it.")).small());
+        ui.add_space(parts::SECTION_GAP);
+        parts::heading(ui, look, tl!("Exceptions (optional)"));
+        parts::note(ui, look, tl!("Select text, then tick who can still edit it."));
         let (a, b) = app.session.sel.ordered();
         let inside = app.session.doc.perm_ranges().iter().any(|r| r.everyone() && r.start <= a && b <= r.end && r.start.story == a.story);
         let mut everyone = inside;
@@ -689,68 +689,59 @@ fn setup_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane) {
             }
         }
     }
-    heading(ui, "3. Start enforcement");
+    ui.add_space(parts::SECTION_GAP);
+    parts::heading(ui, look, tl!("3. Start enforcement"));
     let ready = st.formatting || st.editing;
     if !st.asking {
-        if ui.add_enabled(ready, egui::Button::new(tl!("Start Enforcing Protection"))).clicked() {
+        if parts::main_button(ui, look, tl!("Start Enforcing Protection"), ready).clicked() {
             st.asking = true;
             st.message.clear();
         }
     } else {
-        ui.label(egui::RichText::new(tl!("The password is optional; without it anyone can stop the protection.")).small());
-        passwords(ui, st, true);
-        ui.horizontal_wrapped(|ui| {
-            // macOS puts Cancel before OK.
-            let mac = cfg!(target_os = "macos");
-            let mut cancel = mac && ui.button(tl!("Cancel")).clicked();
-            if ui.button(tl!("OK")).clicked() {
-                if st.password != st.confirm {
-                    st.message = tl!("The passwords don't match.").to_string();
-                    st.confirm.as_mut_string().clear();
-                } else {
-                    let mut p =
-                        json!({"mode": if st.editing { mode } else { "none" }, "formatting": st.formatting, "password": st.password.as_str()});
-                    if st.formatting {
-                        let allowed = st.allowed.clone().unwrap_or_default();
-                        p["lockedStyles"] =
-                            json!(styles.iter().filter(|(id, _)| !allowed.contains(id)).map(|(id, _)| id.clone()).collect::<Vec<_>>());
-                    }
-                    match app.run("review.restrict", p) {
-                        Ok(_) => {
-                            st.asking = false;
-                            st.message.clear();
-                        }
-                        Err(e) => st.message = e,
-                    }
-                    st.password = Password::default();
-                    st.confirm = Password::default();
+        parts::note(ui, look, tl!("The password is optional; without it anyone can stop the protection."));
+        passwords(ui, look, st, true);
+        ui.add_space(6.0);
+        let (ok, cancel) = answer(ui, look);
+        if ok {
+            if st.password != st.confirm {
+                st.message = tl!("The passwords don't match.").to_string();
+                st.confirm.as_mut_string().clear();
+            } else {
+                let mut p = json!({"mode": if st.editing { mode } else { "none" }, "formatting": st.formatting, "password": st.password.as_str()});
+                if st.formatting {
+                    let allowed = st.allowed.clone().unwrap_or_default();
+                    p["lockedStyles"] = json!(styles.iter().filter(|(id, _)| !allowed.contains(id)).map(|(id, _)| id.clone()).collect::<Vec<_>>());
                 }
-            }
-            cancel |= !mac && ui.button(tl!("Cancel")).clicked();
-            if cancel {
-                st.asking = false;
+                match app.run("review.restrict", p) {
+                    Ok(_) => {
+                        st.asking = false;
+                        st.message.clear();
+                    }
+                    Err(e) => st.message = e,
+                }
                 st.password = Password::default();
                 st.confirm = Password::default();
             }
-        });
+        }
+        if cancel {
+            st.asking = false;
+            st.password = Password::default();
+            st.confirm = Password::default();
+        }
     }
     error(ui, &st.message);
 }
 
 /// Each label above its field, so both fit the narrowest pane.
-fn passwords(ui: &mut Ui, st: &mut RestrictPane, confirm: bool) {
-    let width = ui.available_width().min(220.0);
-    let label = ui.label(tl!("Password:"));
-    ui.add(egui::TextEdit::singleline(st.password.as_mut_string()).password(true).desired_width(width)).labelled_by(label.id);
+fn passwords(ui: &mut Ui, look: &Look, st: &mut RestrictPane, confirm: bool) {
+    parts::field(ui, look, tl!("Password:"), egui::TextEdit::singleline(st.password.as_mut_string()).password(true));
     if confirm {
-        let label = ui.label(tl!("Confirm password:"));
-        ui.add(egui::TextEdit::singleline(st.confirm.as_mut_string()).password(true).desired_width(width)).labelled_by(label.id);
+        parts::field(ui, look, tl!("Confirm password:"), egui::TextEdit::singleline(st.confirm.as_mut_string()).password(true));
     }
 }
 
-fn enforced_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane, mode: &str) {
-    ui.label(tl!("Editing in this document is restricted."));
-    ui.add_space(4.0);
+fn enforced_ui(app: &mut WordApp, ui: &mut Ui, look: &Look, st: &mut RestrictPane, mode: &str) {
+    parts::heading(ui, look, tl!("Editing in this document is restricted."));
     let what = match mode {
         "readOnly" => "The document is read only, except for regions marked editable.",
         "comments" => "Only comments can be added, except in regions marked editable.",
@@ -758,12 +749,12 @@ fn enforced_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane, mode: &str
         "forms" => "Only form fields can be filled in.",
         _ => "Only the allowed styles can be applied.",
     };
-    ui.label(egui::RichText::new(tl!(what)).small());
+    parts::note(ui, look, tl!(what));
     let regions = app.session.doc.perm_ranges().iter().filter(|r| r.everyone() || r.editor.eq_ignore_ascii_case(&app.session.author)).count();
     let fields = app.session.doc.fillable_controls() as u64;
     if regions > 0 || fields > 0 {
         ui.add_space(6.0);
-        if ui.button(tl!("Find Next Editable Region")).clicked() {
+        if parts::quiet_button(ui, look, tl!("Find Next Editable Region"), ui.available_width(), parts::BUTTON_HEIGHT).clicked() {
             let from = app.session.sel.ordered().1;
             if let Some((a, b)) = letra_engine::cmd::protect::next_region(&app.session, &from) {
                 app.session.sel = letra_engine::Selection { anchor: a, focus: b };
@@ -771,10 +762,10 @@ fn enforced_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane, mode: &str
             }
         }
     }
-    ui.add_space(10.0);
+    ui.add_space(6.0);
     let has_password = !app.session.doc.settings.protect_hash.is_empty();
     if !st.asking {
-        if ui.button(tl!("Stop Protection")).clicked() {
+        if parts::quiet_button(ui, look, tl!("Stop Protection"), ui.available_width(), parts::BUTTON_HEIGHT).clicked() {
             if has_password {
                 st.asking = true;
                 st.message.clear();
@@ -783,22 +774,29 @@ fn enforced_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane, mode: &str
             }
         }
     } else {
-        ui.label(egui::RichText::new(tl!("Type the password to stop the protection.")).small());
-        passwords(ui, st, false);
-        ui.horizontal_wrapped(|ui| {
-            // macOS puts Cancel before OK.
-            let mac = cfg!(target_os = "macos");
-            let cancel_first = mac && ui.button(tl!("Cancel")).clicked();
-            if ui.button(tl!("OK")).clicked() {
-                stop(app, st);
-            }
-            if cancel_first || (!mac && ui.button(tl!("Cancel")).clicked()) {
-                st.asking = false;
-                st.password = Password::default();
-            }
-        });
+        parts::note(ui, look, tl!("Type the password to stop the protection."));
+        passwords(ui, look, st, false);
+        ui.add_space(6.0);
+        let (ok, cancel) = answer(ui, look);
+        if ok {
+            stop(app, st);
+        }
+        if cancel {
+            st.asking = false;
+            st.password = Password::default();
+        }
     }
     error(ui, &st.message);
+}
+
+/// OK and Cancel across the pane, in the order the platform has them. Returns which was pressed.
+fn answer(ui: &mut Ui, look: &Look) -> (bool, bool) {
+    let mac = cfg!(target_os = "macos");
+    let labels = if mac { [tl!("Cancel"), tl!("OK")] } else { [tl!("OK"), tl!("Cancel")] };
+    match parts::button_pair(ui, look, labels) {
+        Some(i) => ((i == 1) == mac, (i == 1) != mac),
+        None => (false, false),
+    }
 }
 
 fn stop(app: &mut WordApp, st: &mut RestrictPane) {

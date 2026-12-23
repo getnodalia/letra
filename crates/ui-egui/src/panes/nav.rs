@@ -1,7 +1,13 @@
 use super::{Counters, Document, LevelSuffix, NumFormat, Path, Pos, StoryRef, Stroke, Tokens, Ui, WordApp, json, regular, semibold, vec2};
+use crate::pane_parts::{note, page_tile, pane_style, tabs, text_card};
+
+/// The widest a page's picture is drawn in the Pages tab.
+const PAGE_WIDTH: f32 = 132.0;
 
 /// Draws the Navigation pane: search box and tabs, page list, find results and heading outline.
 pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
+    let look = crate::backstage::look(ui);
+    pane_style(ui, &look);
     let qid = app.window_id("nav_query");
     let mut q = ui.data(|d| d.get_temp::<String>(qid)).unwrap_or_default();
     // Ctrl+F with text selected searches for it, as Word does (a selection within one line).
@@ -10,7 +16,11 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
     if let Some(t) = &picked {
         q = t.clone();
     }
-    let mut out = egui::TextEdit::singleline(&mut q).hint_text(tl!("Search document")).desired_width(f32::INFINITY).show(ui);
+    let mut out = egui::TextEdit::singleline(&mut q)
+        .hint_text(tl!("Search document"))
+        .desired_width(f32::INFINITY)
+        .margin(egui::Margin::symmetric(8, 6))
+        .show(ui);
     let r = out.response.clone();
     if focus {
         // Focused with its text selected, so typing replaces it.
@@ -29,28 +39,19 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
         }
     }
     ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        for (k, l) in [("headings", "Headings"), ("pages", "Pages"), ("results", "Results")] {
-            if ui.selectable_label(app.ui.nav_tab == k, tl!(l)).clicked() {
-                app.ui.nav_tab = k.into();
-            }
-        }
-    });
-    ui.separator();
-    egui::ScrollArea::vertical().show(ui, |ui| match app.ui.nav_tab.as_str() {
-        "pages" => {
-            let l = app.session.layout();
-            for (i, p) in l.pages.iter().enumerate() {
-                let label = crate::i18n::fmt(tl!("Page {page}"), &[("page", &p.number.to_string())]);
-                if ui.selectable_label(app.session.page_hint == i, label).clicked() {
-                    let _ = app.run("edit.goto", json!({"page": i + 1}));
-                }
-            }
-        }
+    let items = [("headings", tl!("Headings")), ("pages", tl!("Pages")), ("results", tl!("Results"))];
+    if let Some(tab) = tabs(ui, &look, &app.ui.nav_tab, &items) {
+        app.ui.nav_tab = tab.into();
+    }
+    ui.add_space(6.0);
+    let tab = app.ui.nav_tab.clone();
+    egui::ScrollArea::vertical().id_salt(&tab).auto_shrink([false, true]).show(ui, |ui| match tab.as_str() {
+        "pages" => pages(app, ui, &look),
         "results" => {
             let results = app.session.find.results.clone();
             let found = crate::i18n::tn(results.len() as u64, "{n} result", "{n} results");
-            ui.label(egui::RichText::new(found).small().weak());
+            note(ui, &look, &found);
+            ui.spacing_mut().item_spacing.y = 6.0;
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };
                 let from = p.clamp(a.off.saturating_sub(30));
@@ -65,11 +66,9 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
                 let mark = Tokens::get(ui.ctx()).find_highlight;
                 job.append(hit, 0.0, egui::TextFormat { font_id: semibold(12.0), background: mark, color: ui.visuals().text_color(), ..Default::default() });
                 job.append(post, 0.0, fmt(ui.visuals().text_color()));
-                job.wrap.max_width = ui.available_width();
-                if ui.add(egui::Button::new(job).frame(false)).clicked() {
+                if text_card(ui, &look, job).clicked() {
                     let _ = app.run("select.range", json!({"anchor": a, "focus": b}));
                 }
-                ui.separator();
             }
         }
         _ => {
@@ -77,7 +76,7 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
             let items = nav_headings(&app.session.doc);
             let current = items.iter().rposition(|(path, ..)| *path <= caret.path);
             if items.is_empty() {
-                ui.label(egui::RichText::new(tl!("Create an interactive outline of your document.\n\nIt's a great way to keep track of where you are or quickly move your content around.\n\nTo get started, go to the Home tab and apply Heading styles to the headings in your document.")).weak());
+                note(ui, &look, tl!("Create an interactive outline of your document.\n\nIt's a great way to keep track of where you are or quickly move your content around.\n\nTo get started, go to the Home tab and apply Heading styles to the headings in your document."));
             }
             // A heading has children when the next heading is a deeper level (#1997).
             let has_children: Vec<bool> = items.iter().enumerate().map(|(i, (_, lv, _))| items.get(i + 1).is_some_and(|n| n.1 > *lv)).collect();
@@ -105,6 +104,29 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
             }
         }
     });
+}
+
+/// The Pages tab: every page's picture over its number, the one being read tinted. The list follows
+/// the document to it.
+fn pages(app: &mut WordApp, ui: &mut Ui, look: &nodalia_theme::office::Look) {
+    let layout = app.session.layout();
+    let current = app.session.page_hint;
+    let seen = ui.scope_id().with("page_seen");
+    let moved = ui.data(|d| d.get_temp::<usize>(seen)) != Some(current);
+    ui.data_mut(|d| d.insert_temp(seen, current));
+    let width = PAGE_WIDTH.min(ui.available_width() - 16.0).max(40.0);
+    for (i, page) in layout.pages.iter().enumerate() {
+        let number = page.number.to_string();
+        let name = crate::i18n::fmt(tl!("Page {page}"), &[("page", &number)]);
+        let size = crate::canvas::thumb_size(&layout, i, width);
+        let r = page_tile(ui, look, (&name, &number), size, i == current, |ctx| crate::canvas::page_thumb(app, ctx, &layout, i, width));
+        if moved && i == current {
+            r.scroll_to_me(None);
+        }
+        if r.clicked() {
+            let _ = app.run("edit.goto", json!({"page": i + 1}));
+        }
+    }
 }
 
 /// Which headings the pane shows: those under a collapsed heading (every following heading

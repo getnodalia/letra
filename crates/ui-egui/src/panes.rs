@@ -30,10 +30,10 @@ use comments::comments;
 pub(crate) use comments::{
     COMMENT_ROWS, CommentDrafts, comment_editor, commit_comment, commit_reply, flush_comment_drafts, has_comment_drafts, reply_editor,
 };
-use host::Content;
 #[cfg(test)]
 pub(crate) use host::apply;
 pub use host::show;
+use host::{AROUND_BODY, Content};
 pub(crate) use host::{dock_command, overlay_open};
 pub(crate) use inspector::describe_props;
 use inspector::inspector;
@@ -98,7 +98,8 @@ impl Pane {
             Self::Proofing => (Edge::End, 400.0),
             Self::Comments => (Edge::End, 290.0),
         };
-        PaneState::docked(edge, width)
+        // `width` is the room for the pane and what is inside its body's margins.
+        PaneState::docked(edge, width + 10.0)
     }
 
     /// The pane's key in `ui.json`'s `panePlaces`.
@@ -162,6 +163,9 @@ impl PaneContent<Pane> for Content<'_> {
     }
 
     fn body(&mut self, ui: &mut Ui, pane: &Pane) {
+        if let Some(style) = &self.style {
+            ui.set_style(style.clone());
+        }
         let app = &mut *self.app;
         crate::rtl::root(ui, |ui| match pane {
             Pane::SmartArtText => crate::dialogs_smart_art::text_pane(app, ui),
@@ -183,6 +187,11 @@ impl PaneContent<Pane> for Content<'_> {
 
     fn default_state(&self, pane: &Pane) -> PaneState {
         pane.default_state()
+    }
+
+    /// The body is 180 pt wide at its narrowest.
+    fn size_range(&self, _pane: &Pane) -> std::ops::RangeInclusive<f32> {
+        180.0 + AROUND_BODY..=520.0
     }
 }
 

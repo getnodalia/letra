@@ -14,6 +14,7 @@ use letra_engine::cmd::shape_fill::{self, LINEAR_DIRECTIONS, PATH_DIRECTIONS, st
 use letra_layout::display::paint_for;
 
 use crate::WordApp;
+use crate::pane_parts as parts;
 use crate::theme::Tokens;
 
 /// Stable storage id for a fill drag's undo mark.
@@ -90,23 +91,21 @@ pub fn pane(app: &mut WordApp, ui: &mut Ui) {
     {
         app.session.merge_undo_since(mark);
     }
+    let look = crate::backstage::look(ui);
+    parts::pane_style(ui, &look);
     let Some(fill) = current(app) else {
-        ui.label(egui::RichText::new(tl!("Select a shape, text box or drawing canvas to format its fill.")).weak());
+        parts::note(ui, &look, tl!("Select a shape, text box or drawing canvas to format its fill."));
         return;
     };
     let theme = app.session.doc.settings.theme_colors.clone();
-    ui.label(egui::RichText::new(tl!("Fill")).strong());
-    ui.add_space(2.0);
+    let title = parts::heading(ui, &look, tl!("Fill"));
     let kind = match &fill {
         None => 0,
         Some(Fill::Solid { .. }) => 1,
         Some(Fill::Gradient(_)) => 2,
     };
-    let mut pick = kind;
-    ui.radio_value(&mut pick, 0, tl!("No fill"));
-    ui.radio_value(&mut pick, 1, tl!("Solid fill"));
-    ui.radio_value(&mut pick, 2, tl!("Gradient fill"));
-    if pick != kind {
+    let kinds = [tl!("No fill"), tl!("Solid fill"), tl!("Gradient fill")];
+    if let Some(pick) = parts::dropdown(ui, "format_shape.fill", title.id, &kinds, kind) {
         let accent1 = theme.get(4).copied().unwrap_or(Rgb(68, 114, 196));
         let main = fill.as_ref().map_or(accent1, Fill::main_color);
         let new = match pick {
@@ -138,9 +137,15 @@ fn solid(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], color: Rgb, transparency
     }
 }
 
+/// A line of the pane, tall enough for its controls so its label is centred beside them.
+fn row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    let size = vec2(ui.available_width(), 28.0);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), add)
+}
+
 /// A labelled 0–100% slider with its value box; the response when it changed.
 fn percent(ui: &mut Ui, label: &str, v: &mut f32) -> Option<Response> {
-    ui.horizontal(|ui| {
+    row(ui, |ui| {
         let label = ui.label(label);
         let s = ui.add(nodalia_theme::slider::Slider::new(v, 0.0..=100.0).suffix("%").fixed_decimals(0)).labelled_by(label.id);
         (s.changed()).then_some(s)
@@ -152,12 +157,14 @@ fn percent(ui: &mut Ui, label: &str, v: &mut f32) -> Option<Response> {
 fn color_field(ui: &mut Ui, theme: &[Rgb], id: Id, c: &mut Rgb) -> bool {
     let mut hex = c.hex();
     crate::colors::take_field(ui.ctx(), id, &mut hex);
-    ui.horizontal(|ui| {
+    row(ui, |ui| {
         ui.label(tl!("Color"));
-        let (r, _) = ui.allocate_exact_size(vec2(18.0, 14.0), Sense::hover());
-        ui.painter().rect_filled(r, 2.0, crate::theme::c32(*c));
-        ui.painter().rect_stroke(r, 2.0, Stroke::new(1.0, Tokens::get(ui.ctx()).border), egui::StrokeKind::Inside);
-        ui.menu_button("▾", |ui| crate::colors::field_menu(ui, theme, id, &mut hex));
+        let look = crate::backstage::look(ui);
+        let shown = crate::theme::c32(*c);
+        let button = parts::preview_button(ui, &look, tl!("Color"), |painter, rect| {
+            painter.rect_filled(rect, 4.0, shown);
+        });
+        egui::Popup::menu(&button).show(|ui| crate::colors::field_menu(ui, theme, id, &mut hex));
     });
     match Rgb::parse(&hex) {
         Some(n) if n != *c => {
@@ -216,9 +223,12 @@ fn kind_of(t: usize, focus: [f32; 4], angle: f32, scaled: bool) -> GradientKind 
 /// add and remove, and the selected stop's colour, position, transparency and rotate-with-shape
 /// controls.
 fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
+    let look = crate::backstage::look(ui);
     crate::rtl::grid(ui, egui::Grid::new("format_shape.gradient").num_columns(2).spacing(vec2(8.0, 6.0)), |ui| {
         ui.label(tl!("Preset gradients"));
-        ui.menu_button("▾", |ui| {
+        let shown = Fill::Gradient(Arc::new(g.clone()));
+        let button = parts::preview_button(ui, &look, tl!("Preset gradients"), |painter, rect| paint_fill(painter, rect, &shown));
+        egui::Popup::menu(&button).show(|ui| {
             if let Some(f) = presets_gallery(ui, theme) {
                 apply(app, ui, Some(&f), None);
                 ui.close();
@@ -248,7 +258,8 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
 
         if t != 3 {
             ui.label(tl!("Direction"));
-            ui.menu_button("▾", |ui| {
+            let button = parts::preview_button(ui, &look, tl!("Direction"), |painter, rect| paint_fill(painter, rect, &shown));
+            egui::Popup::menu(&button).show(|ui| {
                 if let Some(kind) = directions(ui, g, t) {
                     apply(app, ui, Some(&with(g, |g| set_kind(g, kind))), None);
                     ui.close();
@@ -269,8 +280,8 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
             ui.end_row();
         }
     });
-    ui.add_space(6.0);
-    ui.label(tl!("Gradient stops"));
+    ui.add_space(parts::SECTION_GAP);
+    parts::heading(ui, &look, tl!("Gradient stops"));
     let sel = ui.data(|d| d.get_temp::<usize>(stop_id())).unwrap_or(0).min(g.stops.len().saturating_sub(1));
     ui.horizontal(|ui| {
         stops_bar(app, ui, g, sel);
@@ -299,7 +310,7 @@ fn gradient(app: &mut WordApp, ui: &mut Ui, theme: &[Rgb], g: &Gradient) {
     if color_field(ui, theme, Id::unique("format_shape.stop_color"), &mut c) {
         apply(app, ui, Some(&set(GradStop { color: c, ..stop })), None);
     }
-    ui.horizontal(|ui| {
+    row(ui, |ui| {
         ui.label(tl!("Position"));
         let mut p = stop.pos;
         let r = ui.add(egui::DragValue::new(&mut p).range(0.0..=100.0).suffix("%").speed(0.5).fixed_decimals(0));
@@ -523,10 +534,16 @@ mod tests {
         h.state_mut().run("view.formatShapePane", json!({"value": true})).unwrap();
         h.run_steps(3);
         let depth = h.state().session.undo_depth();
-        h.get_by_label("Solid fill").click();
+        let choose = |h: &mut egui_kittest::Harness<WordApp>, kind: &str| {
+            assert!(h.query_by_role(egui::accesskit::Role::RadioButton).is_none(), "the kind of fill is a dropdown");
+            h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Fill").click();
+            h.run_steps(3);
+            h.get_by_label(kind).click();
+        };
+        choose(&mut h, "Solid fill");
         h.run_steps(3);
         assert!(matches!(fill(h.state()), Some(Fill::Solid { .. })));
-        h.get_by_label("No fill").click();
+        choose(&mut h, "No fill");
         h.run_steps(3);
         assert_eq!(fill(h.state()), None);
         assert_eq!(h.state().session.undo_depth(), depth + 2);
