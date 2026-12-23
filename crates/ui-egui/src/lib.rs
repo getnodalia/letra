@@ -703,6 +703,9 @@ pub struct WordApp {
     pub linux_desktop: bool,
     /// The window has no OS decorations and Letra draws Nodalia's window controls.
     pub ndl_window_controls: bool,
+    /// Windows: the window has no decorations and Letra draws Windows-style caption buttons in
+    /// its title bar ([`nodalia_caption`]). The host sets it, as it does `linux_desktop`.
+    pub windows_desktop: bool,
     /// The desktop's global menu, when the host found one to serve ([`global_menu`]).
     pub global_menu: Option<Box<dyn global_menu::Backend>>,
     /// macOS: the title bar's height and where its content starts, around the traffic lights.

@@ -3280,6 +3280,7 @@ dependencies = [
  "letra-zotero",
  "log",
  "nodalia-assistant",
+ "nodalia-caption",
  "nodalia-i18n",
  "nodalia-theme",
  "nodalia-ui",
@@ -3630,6 +3631,15 @@ version = "0.1.0"
 source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
 dependencies = [
  "rustix 1.1.5",
+]
+
+[[package]]
+name = "nodalia-caption"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=e862fd8e6151bde3903a45d0f659fd0087652011#e862fd8e6151bde3903a45d0f659fd0087652011"
+dependencies = [
+ "egui",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
