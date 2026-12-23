@@ -125,7 +125,12 @@ impl WordApp {
             let fill = if screen == chrome::Screen::Focus { chrome::FOCUS_CANVAS } else { t.canvas };
             // The pages sit on their own island, except in Focus, which takes the whole screen.
             let island = screen != chrome::Screen::Focus;
-            let g = if island { theme::ISLAND_GAP as i8 } else { 0 };
+            // Beside the panes, half the gap is theirs (see `panes::show`).
+            let g = match screen {
+                chrome::Screen::Focus => 0,
+                chrome::Screen::Normal => theme::ISLAND_GAP as i8 / 2,
+                _ => theme::ISLAND_GAP as i8,
+            };
             let frame = egui::Frame::NONE.fill(fill).outer_margin(egui::Margin { left: g, right: g, top: 0, bottom: 0 });
             egui::CentralPanel::default().frame(frame).show(ui, |ui| {
                 if self.session.md_source.is_some() {

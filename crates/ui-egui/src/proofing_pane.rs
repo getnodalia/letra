@@ -1,12 +1,14 @@
 //! Language-aware proofing task pane, laid out from black-box observation of Word on Windows.
 
-use egui::{Align, Align2, Sense, Stroke, Ui, vec2};
+use egui::{Align, Sense, Stroke, Ui, vec2};
 use letra_engine::Selection;
+use nodalia_theme::office::Look;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::WordApp;
-use crate::theme::{Tokens, regular, semibold};
+use crate::pane_parts as parts;
+use crate::theme::{Tokens, regular};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct SpellingForm {
@@ -91,157 +93,158 @@ impl SpellingForm {
 /// The shared task-pane host supplies the title, menu, Close button, docking and keyboard routing.
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let Some(mut form) = app.spelling_review.take() else { return };
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 16, top: 0, bottom: 0 }).show(ui, |ui| {
-        egui::ScrollArea::vertical().show(ui, |ui| body(app, ui, &mut form));
-    });
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| body(app, ui, &mut form));
     app.spelling_review = Some(form);
 }
 
-fn action_link(ui: &mut Ui, text: &str) -> bool {
-    ui.add(egui::Button::new(egui::RichText::new(tl!(text)).color(Tokens::get(ui.ctx()).text).underline()).frame(false)).clicked()
+/// How a word is passed over.
+#[derive(Clone, Copy)]
+enum Skip {
+    Once,
+    All,
+    Learn,
 }
 
-fn context(ui: &mut Ui, app: &mut WordApp, form: &mut SpellingForm, spelling: bool) {
+fn context(ui: &mut Ui, look: &Look, app: &mut WordApp, form: &mut SpellingForm, spelling: bool) {
+    const LISTEN: f32 = 28.0;
     let t = Tokens::get(ui.ctx());
-    let width = ui.available_width();
-    egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.input_border)).corner_radius(2.0).inner_margin(8).show(ui, |ui| {
-        ui.set_min_width((width - 18.0).max(0.0));
-        ui.horizontal(|ui| {
-            let mut job = egui::text::LayoutJob::default();
-            let format = egui::TextFormat { font_id: regular(12.0), color: t.text, ..Default::default() };
-            job.append(&form.context_before, 0.0, format.clone());
-            let marked = egui::TextFormat { underline: Stroke::new(1.0, if spelling { t.red } else { t.blue }), ..format.clone() };
-            job.append(form.issue.get("text").and_then(Value::as_str).unwrap_or(""), 0.0, marked);
-            job.append(&form.context_after, 0.0, format);
-            let text_width = (ui.available_width() - 36.0).max(20.0);
-            ui.allocate_ui_with_layout(vec2(text_width, 30.0), egui::Layout::top_down(Align::Min), |ui| {
+    let listen = parts::filled_card(ui, look, |ui| {
+        let mut job = egui::text::LayoutJob::default();
+        let format = egui::TextFormat { font_id: regular(12.5), color: t.text, ..Default::default() };
+        job.append(&form.context_before, 0.0, format.clone());
+        let marked = egui::TextFormat { underline: Stroke::new(1.5, if spelling { t.red } else { t.blue }), ..format.clone() };
+        job.append(form.issue.get("text").and_then(Value::as_str).unwrap_or(""), 0.0, marked);
+        job.append(&form.context_after, 0.0, format);
+        ui.horizontal_top(|ui| {
+            let text_width = (ui.available_width() - LISTEN - ui.spacing().item_spacing.x).max(20.0);
+            ui.allocate_ui_with_layout(vec2(text_width, LISTEN), egui::Layout::top_down(Align::Min), |ui| {
                 ui.set_min_width(text_width);
                 ui.add(egui::Label::new(job).wrap());
             });
-            let (rect, response) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(vec2(LISTEN, LISTEN), Sense::click());
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Read Aloud")));
-            crate::icons::paint(ui.painter(), rect.shrink(4.0), "readAloud", t.icon, t.accent);
-            if response.on_hover_text(tl!("Read Aloud")).clicked() {
-                if form.current(app) {
-                    if let Err(e) = app.run("review.readAloud", json!({})) {
-                        form.message = e;
-                    }
-                } else {
-                    form.message = tl!("The document or selection changed. Check again to continue.").into();
-                }
+            if response.hovered() || response.has_focus() {
+                ui.painter().rect_filled(rect, 6.0, t.panel);
             }
-        });
+            crate::icons::paint(ui.painter(), rect.shrink(4.0), "readAloud", t.icon, t.accent);
+            response.on_hover_text(tl!("Read Aloud"))
+        })
+        .inner
     });
+    if listen.clicked() {
+        if form.current(app) {
+            if let Err(e) = app.run("review.readAloud", json!({})) {
+                form.message = e;
+            }
+        } else {
+            form.message = tl!("The document or selection changed. Check again to continue.").into();
+        }
+    }
+}
+
+/// The menu of a suggestion: change it by hand, or have AutoCorrect make the change from now on.
+fn suggestion_menu(app: &mut WordApp, ui: &mut Ui, form: &mut SpellingForm, suggestion: &str, spelling: bool) {
+    if ui.button(tl!("Change…")).clicked() {
+        form.replacement = suggestion.to_string();
+        form.manual = true;
+        ui.close();
+    }
+    if spelling && ui.button(tl!("Add to AutoCorrect")).clicked() {
+        let word = form.issue.get("text").and_then(Value::as_str).unwrap_or("");
+        let params = json!({"add": {"from": word, "to": suggestion}});
+        if form.current(app) {
+            if let Err(e) = app.run("tools.autocorrect", params) {
+                form.message = e;
+            }
+        } else {
+            form.message = tl!("The document or selection changed. Check again to continue.").into();
+        }
+        ui.close();
+    }
+    if ui.button(tl!("AutoCorrect Options…")).clicked() {
+        let _ = app.run("tools.autocorrect", json!({}));
+        ui.close();
+    }
 }
 
 fn body(app: &mut WordApp, ui: &mut Ui, form: &mut SpellingForm) {
-    let t = Tokens::get(ui.ctx());
+    let look = crate::backstage::look(ui);
+    let look = &look;
+    parts::pane_style(ui, look);
+    let wide = |ui: &mut Ui, text: &str| parts::quiet_button(ui, look, text, ui.available_width(), 30.0).clicked();
     if form.done() {
-        ui.label(tl!("The spelling and grammar check is complete."));
+        parts::in_order(ui, look, tl!("The spelling and grammar check is complete."));
         ui.add_space(8.0);
-        if action_link(ui, "Check Again") {
+        if wide(ui, tl!("Check Again")) {
             form.next(app, true);
         }
         return;
     }
     let spelling = form.issue.get("kind").and_then(Value::as_str) == Some("spelling");
-    ui.label(egui::RichText::new(tl!(if spelling { "Spelling" } else { "Grammar" })).font(regular(14.0)))
+    parts::heading(ui, look, tl!(if spelling { "Spelling" } else { "Grammar" }))
         .on_hover_text(form.issue.get("lang").and_then(Value::as_str).unwrap_or(""));
     let message = if spelling { tl!("Not in Dictionary") } else { tl!(form.issue.get("message").and_then(Value::as_str).unwrap_or("")) };
-    ui.label(egui::RichText::new(message).font(regular(11.0)).color(t.text_dim));
-    ui.add_space(8.0);
-    context(ui, app, form, spelling);
-    ui.add_space(12.0);
-    ui.label(egui::RichText::new(tl!("Suggestions")).font(regular(11.0)).color(t.text_dim));
+    parts::note(ui, look, message);
+    ui.add_space(4.0);
+    context(ui, look, app, form, spelling);
+    ui.add_space(parts::SECTION_GAP);
+    parts::heading(ui, look, tl!("Suggestions"));
     let suggestions: Vec<String> =
         form.issue.get("suggestions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
     let mut change = None;
     if suggestions.is_empty() {
-        ui.label(egui::RichText::new(tl!("(no suggestions)")).italics());
-    } else {
-        egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.input_border)).corner_radius(2.0).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            egui::ScrollArea::vertical().id_salt("proofing_suggestions").max_height(210.0).show(ui, |ui| {
-                for (index, suggestion) in suggestions.iter().enumerate() {
-                    ui.push_id(index, |ui| {
-                        if index > 0 {
-                            ui.separator();
-                        }
-                        ui.horizontal(|ui| {
-                            let width = (ui.available_width() - 34.0).max(20.0);
-                            let (rect, response) = ui.allocate_exact_size(vec2(width, 64.0), Sense::click());
-                            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, suggestion));
-                            if response.hovered() {
-                                ui.painter().rect_filled(rect, 0.0, t.hover);
-                            }
-                            ui.painter().with_clip_rect(rect.shrink2(vec2(10.0, 0.0))).text(
-                                rect.left_center() + vec2(12.0, 0.0),
-                                Align2::LEFT_CENTER,
-                                suggestion,
-                                semibold(12.5),
-                                t.text,
-                            );
-                            if response.clicked() {
-                                change = Some(suggestion.clone());
-                            }
-                            ui.menu_button("⌄", |ui| {
-                                if ui.button(tl!("Change…")).clicked() {
-                                    form.replacement.clone_from(suggestion);
-                                    form.manual = true;
-                                    ui.close();
-                                }
-                                if spelling && ui.button(tl!("Add to AutoCorrect")).clicked() {
-                                    let word = form.issue.get("text").and_then(Value::as_str).unwrap_or("");
-                                    let params = json!({"add": {"from": word, "to": suggestion}});
-                                    if form.current(app) {
-                                        if let Err(e) = app.run("tools.autocorrect", params) {
-                                            form.message = e;
-                                        }
-                                    } else {
-                                        form.message = tl!("The document or selection changed. Check again to continue.").into();
-                                    }
-                                    ui.close();
-                                }
-                                if ui.button(tl!("AutoCorrect Options…")).clicked() {
-                                    let _ = app.run("tools.autocorrect", json!({}));
-                                    ui.close();
-                                }
-                            })
-                            .response
-                            .on_hover_text(tl!("More options"));
-                        });
-                    });
-                }
-            });
-        });
+        parts::note(ui, look, tl!("(no suggestions)"));
     }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for (index, suggestion) in suggestions.iter().enumerate() {
+            ui.push_id(index, |ui| {
+                let (card, more) = parts::menu_card(ui, look, suggestion, tl!("More options"));
+                if card.clicked() && !more.clicked() {
+                    change = Some(suggestion.clone());
+                }
+                egui::Popup::menu(&more).show(|ui| suggestion_menu(app, ui, form, suggestion, spelling));
+            });
+        }
+    });
     if let Some(replacement) = change {
         form.replacement = replacement;
         form.act(app, Some("review.applySuggestion"));
         return;
     }
-    ui.add_space(6.0);
-    if action_link(ui, "Ignore Once") {
-        form.act(app, None);
-    } else if spelling && action_link(ui, "Ignore All") {
-        form.act(app, Some("review.ignoreAll"));
-    } else if spelling && action_link(ui, "Add to Dictionary") {
-        form.act(app, Some("review.addToDictionary"));
-    }
-    if suggestions.is_empty() && action_link(ui, "Change…") {
+    if suggestions.is_empty() && wide(ui, tl!("Change…")) {
         form.manual = true;
     }
     if form.manual {
-        ui.add_space(8.0);
-        let label = ui.label(tl!("Change to:"));
-        ui.add(egui::TextEdit::singleline(&mut form.replacement).char_limit(1024)).labelled_by(label.id);
-        if ui.button(tl!("Change")).clicked() {
+        ui.add_space(4.0);
+        parts::field(ui, look, tl!("Change to:"), egui::TextEdit::singleline(&mut form.replacement).char_limit(1024));
+        if parts::main_button(ui, look, tl!("Change"), true).clicked() {
             form.act(app, Some("review.applySuggestion"));
         }
     }
+    ui.add_space(parts::SECTION_GAP);
+    let mut skip = None;
+    if !spelling {
+        skip = wide(ui, tl!("Ignore Once")).then_some(Skip::Once);
+    } else {
+        match parts::button_pair(ui, look, [tl!("Ignore Once"), tl!("Ignore All")]) {
+            Some(0) => skip = Some(Skip::Once),
+            Some(_) => skip = Some(Skip::All),
+            None => {}
+        }
+        if wide(ui, tl!("Add to Dictionary")) {
+            skip = Some(Skip::Learn);
+        }
+    }
+    match skip {
+        Some(Skip::Once) => form.act(app, None),
+        Some(Skip::All) => form.act(app, Some("review.ignoreAll")),
+        Some(Skip::Learn) => form.act(app, Some("review.addToDictionary")),
+        None => {}
+    }
     if !form.message.is_empty() {
         ui.colored_label(ui.visuals().error_fg_color, &form.message);
-        if action_link(ui, "Check Again") {
+        if wide(ui, tl!("Check Again")) {
             form.next(app, true);
         }
     }

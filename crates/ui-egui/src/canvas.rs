@@ -29,6 +29,7 @@ mod pages;
 mod reading;
 mod rulers;
 mod story;
+mod thumbs;
 
 #[cfg(test)]
 use balloons::balloon_text;
@@ -79,6 +80,7 @@ use rulers::{RULER_LABEL_PX, RULER_MAX_MARKS, RULER_SPARSEST, RulerMark, UNIT_TI
 pub use story::{EquationFrame, editing_header_footer, in_text_box};
 use story::{dims_body, equation_frame};
 pub(crate) use story::{part_kind, text_box_host};
+pub(crate) use thumbs::{PageThumbs, page_thumb, thumb_size};
 
 /// Points on screen per document point at 100% (96 px per inch, like a word processor).
 pub const PX_PER_PT: f32 = 96.0 / 72.0;
@@ -121,6 +123,8 @@ pub struct CanvasState {
     /// raster scale; what the page showed ([`page_shows`]) doesn't, so a zoom can tell whether
     /// a raster may stand in for the page at another size.
     textures: HashMap<usize, (u64, u64, TextureHandle)>,
+    /// The Navigation pane's page pictures.
+    pub(crate) thumbs: PageThumbs,
     /// Visible full-resolution tiles of pages too tall for one GPU texture.
     tiles: HashMap<(usize, usize), (u64, TextureHandle)>,
     /// Page content fingerprints of the current layout, for the texture cache (#811).
@@ -400,6 +404,7 @@ impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
             textures: HashMap::new(),
+            thumbs: PageThumbs::default(),
             tiles: HashMap::new(),
             page_keys: PageKeys::default(),
             markup_facts: std::cell::Cell::new(None),

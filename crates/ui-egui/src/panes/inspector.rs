@@ -1,4 +1,7 @@
-use super::{Stroke, Tokens, Ui, Value, WordApp, json, regular, semibold, vec2};
+use nodalia_theme::office::Look;
+
+use super::{Tokens, Ui, Value, WordApp, json, regular, vec2};
+use crate::pane_parts::{SECTION_GAP, button_pair, filled_card, heading};
 
 /// Style Inspector: the paragraph and character levels at the caret, each with its style and the
 /// direct formatting on top, and a button to clear each level.
@@ -20,9 +23,10 @@ pub(super) fn inspector(app: &mut WordApp, ui: &mut Ui) {
     let cstyle_shown = cstyle.as_deref().map(|n| shown(&chr["style"], n));
     let pdirect = direct_list(&para["direct"]);
     let cdirect = direct_list(&chr["direct"]);
+    let look = crate::backstage::look(ui);
     let mut clear: Option<&str> = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
-        section(ui, &t, "Paragraph", |ui| {
+        section(ui, &look, "Paragraph", |ui| {
             if level_row(ui, &t, "Style", &pstyle_shown, false, "Reset to Normal", pstyle == "Normal" && para["style"] == "Normal") {
                 clear = Some("paragraphStyle");
             }
@@ -31,8 +35,8 @@ pub(super) fn inspector(app: &mut WordApp, ui: &mut Ui) {
                 clear = Some("paragraphFormatting");
             }
         });
-        ui.add_space(8.0);
-        section(ui, &t, "Characters", |ui| {
+        ui.add_space(SECTION_GAP);
+        section(ui, &look, "Characters", |ui| {
             let (txt, empty) = match &cstyle_shown {
                 Some(n) => (n.clone(), false),
                 None => (none.clone(), true),
@@ -45,16 +49,17 @@ pub(super) fn inspector(app: &mut WordApp, ui: &mut Ui) {
                 clear = Some("characterFormatting");
             }
         });
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            if ui.button(tl!("Clear All")).on_hover_text(tl!("Clear All Formatting")).clicked() {
+        ui.add_space(SECTION_GAP);
+        match button_pair(ui, &look, [tl!("Clear All"), tl!("Styles Pane")]) {
+            Some(0) => {
                 let _ = app.run("format.clear", json!({}));
                 app.canvas.want_focus = true;
             }
-            if ui.button(tl!("Styles Pane")).clicked() {
+            Some(_) => {
                 let _ = app.run("view.stylesPane", json!({"value": true}));
             }
-        });
+            None => {}
+        }
     });
     if let Some(level) = clear {
         let _ = app.run("styles.inspectorClear", json!({"level": level}));
@@ -62,14 +67,10 @@ pub(super) fn inspector(app: &mut WordApp, ui: &mut Ui) {
     }
 }
 
-/// A titled, bordered group in the inspector.
-fn section(ui: &mut Ui, t: &Tokens, title: &str, body: impl FnOnce(&mut Ui)) {
-    ui.label(egui::RichText::new(tl!(title)).font(semibold(12.5)).color(t.text));
-    ui.add_space(2.0);
-    egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.border)).corner_radius(4).inner_margin(8).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        body(ui);
-    });
+/// A titled card in the inspector.
+fn section(ui: &mut Ui, look: &Look, title: &str, body: impl FnOnce(&mut Ui)) {
+    heading(ui, look, tl!(title));
+    filled_card(ui, look, body);
 }
 
 /// One level: a caption, its value, and a clear button (disabled when there's nothing to clear).
@@ -88,7 +89,7 @@ fn level_row(ui: &mut Ui, t: &Tokens, caption: &str, value: &str, dim: bool, tip
             let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), egui::Sense::click());
             let enabled = !disabled;
             if enabled && resp.hovered() {
-                ui.painter().rect_filled(r, 3.0, t.hover);
+                ui.painter().rect_filled(r, 6.0, t.panel);
             }
             let c = if enabled { t.icon } else { t.text_disabled };
             crate::icons::paint(
