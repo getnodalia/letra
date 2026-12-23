@@ -52,7 +52,7 @@ Windows, and works with `.docx` documents.
 - **Review:** spelling and grammar in several languages, comments, track changes and document
   comparison.
 - **Files:** `.docx` first, plus ODT, RTF, HTML, Markdown and plain text; exports to PDF.
-- **Nodalia Design:** rounded islands, Letra's blue, NDL icons, round window controls on Linux
+- **Nodalia Design:** rounded islands, Letra's blue, NDL icons, round window controls on Linux (Windows-style ones inside the app's bar on Windows)
   (native ones on macOS and Windows), a light or dark theme chosen in Preferences, and its menus
   in the desktop's top bar on Linux desktops that have one.
 - **AI assistant:** a chat beside your document, with the whole document as context, that drafts,
