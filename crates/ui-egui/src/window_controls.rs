@@ -2,7 +2,8 @@
 //! ([`WordApp::ndl_window_controls`]): the title bar is the window's own. Its free stretch drags
 //! the window and a double-click there maximizes it (`chrome::title_bar`); round 28 pt buttons
 //! minimize, maximize or restore, and close, and thin invisible zones along the window's edges
-//! resize it. macOS and Windows keep their native controls, and File › Options › General ›
+//! resize it. Windows has the same title bar with buttons in Windows' own style at its right end
+//! ([`nodalia_caption`]). macOS keeps its native controls, and File › Options › General ›
 //! Window controls brings the desktop's own back on Linux.
 
 use egui::{CursorIcon, Id, LayerId, Order, PointerButton, Pos2, Rect, ResizeDirection, Sense, Stroke, Ui, ViewportCommand, pos2, vec2};
@@ -65,12 +66,19 @@ const CAPTIONS: [Caption; 3] = [Caption::Minimize, Caption::Maximize, Caption::C
 /// The end of the title bar Nodalia's buttons sit at: the side the desktop keeps its own on (the
 /// right on Windows-style layouts, the left on macOS-style ones), `None` without Nodalia's controls.
 pub fn side(app: &WordApp) -> Option<nodalia_theme::titlebar::Side> {
+    if app.windows_desktop {
+        return app.ndl_window_controls.then_some(nodalia_theme::titlebar::Side::Right);
+    }
     app.ndl_window_controls.then(nodalia_theme::titlebar::system_side)
 }
 
 /// The width the buttons take at their end of the title bar: zero without Nodalia's controls.
 pub fn reserved(app: &WordApp) -> f32 {
-    if app.ndl_window_controls { CAPTIONS.len() as f32 * (SIZE + 2.0 * GAP) + END - GAP } else { 0.0 }
+    match (app.ndl_window_controls, app.windows_desktop) {
+        (false, _) => 0.0,
+        (true, true) => nodalia_caption::WIDTH,
+        (true, false) => CAPTIONS.len() as f32 * (SIZE + 2.0 * GAP) + END - GAP,
+    }
 }
 
 /// Caption button ids (stable, so tests and agents can find them).
@@ -93,6 +101,13 @@ pub fn toggle_maximize(ctx: &egui::Context) {
 /// as GTK's and KDE's do.
 pub fn caption_buttons(app: &mut WordApp, ui: &mut Ui, bar: Rect) {
     if !app.ndl_window_controls {
+        return;
+    }
+    if app.windows_desktop {
+        let labels = nodalia_caption::Labels { minimize: tl!("Minimize"), maximize: tl!("Maximize"), restore: tl!("Restore"), close: tl!("Close") };
+        if let Some(command) = nodalia_caption::show(ui, bar, labels) {
+            ui.ctx().send_viewport_cmd(command);
+        }
         return;
     }
     let t = Tokens::get(ui.ctx());

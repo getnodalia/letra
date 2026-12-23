@@ -749,6 +749,26 @@ fn harness(a: WordApp) -> egui_kittest::Harness<'static, WordApp> {
     )
 }
 
+/// Windows: the title bar ends in Windows-style caption buttons, whatever the Linux window
+/// controls preference says, and Close asks the window to close.
+#[test]
+fn windows_caption_buttons_sit_at_the_right_of_the_title_bar() {
+    use egui_kittest::kittest::Queryable;
+    let mut a = app();
+    a.windows_desktop = true;
+    a.ui.window_controls = crate::window_controls::WindowControls::System;
+    let mut h = harness(a);
+    h.run_steps(4);
+    assert!(h.state().ndl_window_controls);
+    assert_eq!(crate::window_controls::reserved(h.state()), nodalia_caption::WIDTH);
+    let close = h.get_by_label("Close").rect();
+    // Flush with the corner of the window.
+    assert_eq!(close.right_top(), egui::pos2(1440.0, 0.0));
+    // The test harness pads the 44 pt title bar by 8 pt; the buttons repeat that padding below it.
+    assert_eq!(close.size(), egui::vec2(nodalia_caption::BUTTON_WIDTH, 44.0 + 2.0 * 8.0));
+    assert!(h.get_by_label("Maximize").rect().right() == close.left());
+}
+
 /// #766: started with nothing to open, the app shows File › Home (the Start screen) as Word
 /// does. #1129: no document is open behind it, so Esc (or Back) shows an empty window, with
 /// no page, the ribbon greyed out but for Help, and nothing to save on close. With the setting

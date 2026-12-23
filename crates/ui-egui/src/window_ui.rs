@@ -175,6 +175,7 @@ impl WordApp {
             integrated_titlebar: _,
             linux_desktop: _,
             ndl_window_controls: _,
+            windows_desktop: _,
             global_menu: _,
             mac_titlebar: _,
             control_rx: _,
