@@ -684,6 +684,8 @@ fn main() -> eframe::Result {
     // preferences ask for the desktop's.
     let ndl_controls = cfg!(all(unix, not(target_os = "macos")))
         && saved.as_ref().is_none_or(|ui| ui.window_controls == letra_ui_egui::window_controls::WindowControls::Nodalia);
+    // Windows: the same title bar, with caption buttons in Windows' style.
+    let ndl_controls = ndl_controls || cfg!(windows);
     if ndl_controls {
         options.viewport = options.viewport.with_decorations(false).with_transparent(false);
     }
@@ -760,6 +762,7 @@ fn main() -> eframe::Result {
             app.set_window_builder(window_builder);
             app.integrated_titlebar = cfg!(target_os = "macos");
             app.linux_desktop = cfg!(all(unix, not(target_os = "macos")));
+            app.windows_desktop = cfg!(windows);
             app.ndl_window_controls = ndl_controls;
             // The desktop's top bar shows Letra's menus where it can (Nodalix on Wayland).
             #[cfg(all(unix, not(target_os = "macos")))]
