@@ -59,6 +59,7 @@ pub mod md_source;
 pub mod mini_toolbar;
 pub mod objects;
 pub mod options;
+mod pane_parts;
 pub mod panes;
 pub mod paste_picture;
 pub mod previews;

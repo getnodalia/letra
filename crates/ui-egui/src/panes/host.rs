@@ -1,9 +1,20 @@
 use super::state::{SavedDock, labels, move_before, open, pane_state};
-use super::{Edge, Pane, PaneHost, PaneRequest, PaneState, Place, SidePolicy, Stroke, Tokens, Ui, Value, WordApp, json};
+use super::{Edge, Pane, PaneHost, PaneRequest, PaneState, Place, SidePolicy, Tokens, Ui, Value, WordApp, json};
 
 pub(super) struct Content<'a> {
     pub(super) app: &'a mut WordApp,
+    /// The style the bodies draw with, where the host's own differs from it.
+    pub(super) style: Option<std::sync::Arc<egui::Style>>,
 }
+
+/// Half the gap between islands. The panes and the strips at both sides of them each leave half,
+/// so a pane keeps a whole gap from the window's edge, the page and the next pane on any side.
+const HALF_GAP: f32 = crate::theme::ISLAND_GAP / 2.0;
+/// The room at each side of a pane's island, around its title and its body.
+const PAD: i8 = 6;
+/// What a docked pane's width holds besides its body: the gaps, the island's own room and the
+/// body's margins.
+pub(super) const AROUND_BODY: f32 = crate::theme::ISLAND_GAP + 4.0 * PAD as f32;
 
 /// The pane host's name. Its focus and drag state is per window ([`WordApp::window_id`]); where
 /// each pane sits is the app's.
@@ -54,13 +65,28 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     }
     route_f6(app, ui.ctx());
     let states: Vec<(Pane, PaneState)> = open.iter().map(|pane| (*pane, pane_state(app, *pane))).collect();
+    let style = ui.style().clone();
+    let half = HALF_GAP as i8;
+    let island = egui::Frame::NONE
+        .fill(t.panel)
+        .inner_margin(egui::Margin { left: PAD, right: PAD, top: 5, bottom: 0 })
+        .outer_margin(egui::Margin::symmetric(half, 0))
+        .corner_radius(crate::theme::ISLAND_RADIUS as u8);
+    for side in [egui::Panel::left("panes_gap_left"), egui::Panel::right("panes_gap_right")] {
+        side.exact_size(HALF_GAP).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |_| {});
+    }
+    // The title is part of the island: no strip of another colour, which would square its corners,
+    // and no rule in the gap beside it.
+    ui.visuals_mut().extreme_bg_color = egui::Color32::TRANSPARENT;
+    ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
     let out = PaneHost::new(app.window_id(HOST))
         .policy(SidePolicy::Columns)
         .f6(false)
         .labels(labels())
-        .frame(egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)))
-        .body_margin(egui::Margin::same(10))
-        .show(ui, &open, |pane| states.iter().find(|(p, _)| p == pane).map(|(_, state)| *state), &mut Content { app });
+        .frame(island)
+        .body_margin(egui::Margin { left: PAD, right: PAD, top: 6, bottom: 10 })
+        .show(ui, &open, |pane| states.iter().find(|(p, _)| p == pane).map(|(_, state)| *state), &mut Content { app, style: Some(style.clone()) });
+    ui.set_style(style);
     for request in out.requests {
         apply(app, request);
     }

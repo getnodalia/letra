@@ -432,6 +432,14 @@ pub fn paint_plain(p: &Painter, r: Rect, name: &str, c: Color32) {
     paint(p, r, name, c, c);
 }
 
+/// NDL's glyph for `name` (Letra's name or NDL's own) in one ink and the bold weight: for lists
+/// that navigate, such as File's side menu, where a coloured tool among plain glyphs stands out.
+/// False when NDL has no such icon.
+pub fn paint_glyph(p: &Painter, r: Rect, name: &str, c: Color32) -> bool {
+    let icon = nodalia_theme::icons::get(ndl_name(name).unwrap_or(name));
+    icon.is_some_and(|icon| nodalia_theme::icons::paint(p, r, icon, nodalia_theme::icons::Style::bold(c)))
+}
+
 /// Paint icon `name` into `r`. `c` is the line colour; the accent colours shape previews. Every
 /// icon comes from NDL's shared set ([`ndl_name`]); `shape.*` are previews of insertable shapes.
 pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {

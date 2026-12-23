@@ -4,6 +4,42 @@ use serde_json::json;
 use super::{HOME_TEMPLATES, matching_templates, templates};
 use crate::{Services, WordApp};
 
+/// Every icon of the side menu is one glyph in the row's ink, as in Celdas and Lámina: Open, Save
+/// and Export are not the ribbon's coloured drawings.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn the_side_menu_icons_are_all_one_ink() {
+    use egui::{Rect, pos2, vec2};
+    let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hi")), Services::default());
+    a.run("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1280.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(3);
+    let ink = crate::theme::Tokens::get(&h.ctx).text;
+    let out = h.ctx.tessellate(h.output().shapes.clone(), h.ctx.pixels_per_point());
+    for label in ["Open", "Save", "Save As", "Print", "Export", "Close"] {
+        let row = h.get_all_by_label(label).map(|n| n.rect()).find(|r| r.width() > 150.0).expect(label);
+        let icon = Rect::from_center_size(pos2(row.left() + 22.0, row.center().y), vec2(19.0, 19.0));
+        let mut seen = 0;
+        for p in &out {
+            let egui::epaint::Primitive::Mesh(mesh) = &p.primitive else { continue };
+            for v in mesh.vertices.iter().filter(|v| icon.contains(v.pos) && v.color.a() > 0) {
+                seen += 1;
+                let faded = |c: u8| (u32::from(c) * u32::from(v.color.a()) / 255) as i32;
+                let off = [(v.color.r(), ink.r()), (v.color.g(), ink.g()), (v.color.b(), ink.b())];
+                assert!(off.iter().all(|(got, want)| (i32::from(*got) - faded(*want)).abs() <= 3), "{label}: {:?} is not {ink:?}", v.color);
+            }
+        }
+        assert!(seen > 0, "{label} has an icon");
+    }
+}
+
 /// #1714: every side-menu item has its own icon, a drawn one (an unknown name would fall back
 /// to a tile with its first letter, the only icon here that draws text).
 #[test]

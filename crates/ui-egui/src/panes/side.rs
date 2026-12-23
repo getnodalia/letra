@@ -1,44 +1,31 @@
-use super::{Stroke, Tokens, Ui, Value, WordApp, json, regular};
+use super::{Ui, Value, WordApp, json};
+use crate::pane_parts::{ClipAsked, button_pair, clip_card, list_row, note, quiet_button};
 
 /// Items collected by Copy and Cut, newest first; clicking one pastes it at the caret.
 pub(super) fn clipboard(app: &mut WordApp, ui: &mut Ui) {
+    let look = crate::backstage::look(ui);
     let items: Vec<String> = app.session.clip_history.items().iter().map(|i| i.preview()).collect();
-    ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(!items.is_empty(), egui::Button::new(tl!("Paste All"))).clicked() {
-            let _ = app.run("edit.pasteAllClipboard", json!({}));
-            app.canvas.want_focus = true;
-        }
-        if ui.add_enabled(!items.is_empty(), egui::Button::new(tl!("Clear All"))).clicked() {
-            let _ = app.run("edit.clearClipboard", json!({}));
-            app.canvas.want_focus = true;
-        }
-    });
+    if items.is_empty() {
+        note(ui, &look, tl!("Nothing collected yet. Items you copy or cut appear here."));
+        return;
+    }
+    if let Some(pressed) = button_pair(ui, &look, [tl!("Paste All"), tl!("Clear All")]) {
+        let _ = app.run(if pressed == 0 { "edit.pasteAllClipboard" } else { "edit.clearClipboard" }, json!({}));
+        app.canvas.want_focus = true;
+    }
     ui.add_space(4.0);
-    let hint = if items.is_empty() { "Nothing collected yet. Items you copy or cut appear here." } else { "Click an item to paste it." };
-    ui.label(egui::RichText::new(tl!(hint)).small().weak());
-    ui.separator();
-    let t = Tokens::get(ui.ctx());
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    note(ui, &look, tl!("Click an item to paste it."));
+    ui.add_space(2.0);
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
         for (i, preview) in items.iter().enumerate() {
-            egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.border)).corner_radius(6).inner_margin(8).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let text = if preview.is_empty() { tl!("(picture or object)").to_string() } else { preview.clone() };
-                let mut job =
-                    egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id: regular(12.5), color: t.text, ..Default::default() });
-                job.wrap.max_width = ui.available_width();
-                job.wrap.max_rows = 3;
-                if ui.add(egui::Button::new(job).frame(false)).on_hover_text(tl!("Paste")).clicked() {
-                    let _ = app.run("edit.pasteClipboardItem", json!({"index": i}));
-                    app.canvas.want_focus = true;
-                }
-                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Min), |ui| {
-                    if ui.small_button(tl!("Delete")).clicked() {
-                        let _ = app.run("edit.deleteClipboardItem", json!({"index": i}));
-                        app.canvas.want_focus = true;
-                    }
-                });
-            });
-            ui.add_space(6.0);
+            let text = if preview.is_empty() { tl!("(picture or object)") } else { preview.as_str() };
+            let asked = ui.push_id(i, |ui| clip_card(ui, &look, text, tl!("Delete"))).inner;
+            if let Some(asked) = asked {
+                let cmd = if asked == ClipAsked::Remove { "edit.deleteClipboardItem" } else { "edit.pasteClipboardItem" };
+                let _ = app.run(cmd, json!({"index": i}));
+                app.canvas.want_focus = true;
+            }
         }
     });
 }
@@ -53,29 +40,31 @@ pub(super) fn styles(app: &mut WordApp, ui: &mut Ui) {
         .get(&cur)
         .map(crate::i18n::style_name)
         .unwrap_or_else(|| st.get("styleName").and_then(Value::as_str).unwrap_or("").to_string());
-    ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Current style: {style}"), &[("style", &current_name)])).small());
-    // Wrapped: the host gives the pane a fixed width, and the row is wider than its default.
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(tl!("New Style…")).clicked() {
+    let look = crate::backstage::look(ui);
+    note(ui, &look, &crate::i18n::fmt(tl!("Current style: {style}"), &[("style", &current_name)]));
+    ui.add_space(4.0);
+    if let Some(pressed) = button_pair(ui, &look, [tl!("New Style…"), tl!("Clear")]) {
+        if pressed == 0 {
             app.dialog = crate::dialogs::Dialog::open("newStyle", app);
-        }
-        if ui.button(tl!("Update to Match")).clicked() {
-            let _ = app.run("styles.updateToMatch", json!({}));
-        }
-        if ui.button(tl!("Clear")).clicked() {
+        } else {
             let _ = app.run("format.clear", json!({}));
         }
-    });
-    if ui.button(tl!("Manage Styles…")).clicked() {
-        let _ = app.run("styles.manage", json!({}));
     }
-    if ui.selectable_label(app.session.view.style_inspector, tl!("Style Inspector")).clicked() {
-        let _ = app.run("styles.inspector", json!({}));
+    let more =
+        [(tl!("Update to Match"), "styles.updateToMatch"), (tl!("Manage Styles…"), "styles.manage"), (tl!("Style Inspector"), "styles.inspector")];
+    for (label, cmd) in more {
+        if quiet_button(ui, &look, label, ui.available_width(), 28.0).clicked() {
+            let _ = app.run(cmd, json!({}));
+        }
     }
+    ui.add_space(4.0);
     // A solid scroll bar takes its own room beside the list instead of floating over the a / ¶ markers.
     // Its handle keeps the text colour: the solid default fills it like a button, white on white here.
     ui.spacing_mut().scroll = egui::style::ScrollStyle { foreground_color: true, ..egui::style::ScrollStyle::solid() };
-    ui.separator();
+    ui.visuals_mut().widgets.inactive.fg_stroke.color = crate::theme::ndl(look.palette.text_secondary);
+    let seen = ui.scope_id().with("style_seen");
+    let moved = ui.data(|d| d.get_temp::<String>(seen)).as_ref() != Some(&cur);
+    ui.data_mut(|d| d.insert_temp(seen, cur.clone()));
     let mut list: Vec<(String, String, bool, bool)> = app
         .session
         .doc
@@ -86,33 +75,32 @@ pub(super) fn styles(app: &mut WordApp, ui: &mut Ui) {
         .map(|s| (s.id.clone(), crate::i18n::style_name(s), s.kind == letra_doc::StyleKind::Character, s.builtin))
         .collect();
     list.sort_by_key(|s| s.1.to_lowercase());
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
         for (id, name, is_char, builtin) in list {
-            ui.horizontal(|ui| {
-                let r = ui.selectable_label(id == cur, &name);
-                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
-                    ui.label(egui::RichText::new(if is_char { "a" } else { "¶" }).weak());
-                });
-                if r.clicked() {
-                    let _ = app.run("para.style", json!({"style": id}));
-                    app.canvas.want_focus = true;
+            let r = list_row(ui, &look, &name, if is_char { "a" } else { "¶" }, id == cur);
+            if moved && id == cur {
+                r.scroll_to_me(Some(egui::Align::Center));
+            }
+            if r.clicked() {
+                let _ = app.run("para.style", json!({"style": id}));
+                app.canvas.want_focus = true;
+            }
+            crate::rtl::context_menu(&r, |ui| {
+                if ui.button(tl!("Modify…")).clicked() {
+                    app.dialog = crate::dialogs::Dialog::modify_style(app, &id);
+                    ui.close();
                 }
-                crate::rtl::context_menu(&r, |ui| {
-                    if ui.button(tl!("Modify…")).clicked() {
-                        app.dialog = crate::dialogs::Dialog::modify_style(app, &id);
-                        ui.close();
-                    }
-                    if ui.button(tl!("Update to Match Selection")).clicked() {
-                        let _ = app.run("styles.updateToMatch", json!({"style": id}));
-                        app.canvas.want_focus = true;
-                        ui.close();
-                    }
-                    if ui.add_enabled(!builtin, egui::Button::new(tl!("Delete"))).clicked() {
-                        let _ = app.run("styles.delete", json!({"style": id}));
-                        app.canvas.want_focus = true;
-                        ui.close();
-                    }
-                });
+                if ui.button(tl!("Update to Match Selection")).clicked() {
+                    let _ = app.run("styles.updateToMatch", json!({"style": id}));
+                    app.canvas.want_focus = true;
+                    ui.close();
+                }
+                if ui.add_enabled(!builtin, egui::Button::new(tl!("Delete"))).clicked() {
+                    let _ = app.run("styles.delete", json!({"style": id}));
+                    app.canvas.want_focus = true;
+                    ui.close();
+                }
             });
         }
     });
