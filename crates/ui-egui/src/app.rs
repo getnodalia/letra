@@ -110,6 +110,7 @@ impl WordApp {
             integrated_titlebar: false,
             linux_desktop: false,
             ndl_window_controls: false,
+            windows_desktop: false,
             global_menu: None,
             mac_titlebar: chrome::MacTitleBar::default(),
             updates_rt: updates_ui::Runtime::default(),
@@ -474,7 +475,8 @@ impl WordApp {
     /// Linux and the BSDs: take the OS decorations off and draw Nodalia's window controls, or put
     /// the desktop's back, as File › Options › General › Window controls says.
     pub(crate) fn sync_window_controls(&mut self, ctx: &egui::Context) {
-        let want = self.linux_desktop && self.ui.window_controls == crate::window_controls::WindowControls::Nodalia;
+        // Windows always has the integrated title bar; Linux follows the preference.
+        let want = self.windows_desktop || self.linux_desktop && self.ui.window_controls == crate::window_controls::WindowControls::Nodalia;
         if want != self.ndl_window_controls {
             self.ndl_window_controls = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!want));
