@@ -105,8 +105,8 @@ Where Letra stands, feature by feature, is in [`ROADMAP.md`](ROADMAP.md) and
 
 ## App icon
 
-Nodalia app icons are black-and-white portraits of historical figures over the app colour.
-Letra's is Miguel de Cervantes, the foremost writer in Spanish. Provenance and licence are in [`assets/app-icon/`](assets/app-icon/).
+Nodalia app icons are drawings of historical figures, each suite with its own treatment.
+Letra's is Miguel de Cervantes, the foremost writer in Spanish. Provenance and licence are in [`ATTRIBUTION.md`](ATTRIBUTION.md).
 
 ## The Nodalia suite
 
