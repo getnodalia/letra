@@ -11,7 +11,7 @@ use super::{CACHE_BYTES, MediaCache, RenderOptions, render_items, wave_path};
 
 #[test]
 fn media_cache_only_hits_the_same_allocation() {
-    let mut c: MediaCache<u32> = MediaCache { map: HashMap::new(), bytes: 0 };
+    let mut c: MediaCache<u32> = MediaCache { map: HashMap::new(), bytes: 0, uses: 0 };
     let a = Arc::new(vec![1u8, 2, 3]);
     let b = Arc::new(vec![1u8, 2, 3]);
     c.insert("pic", &a, 7, 3);
@@ -23,7 +23,7 @@ fn media_cache_only_hits_the_same_allocation() {
 
 #[test]
 fn media_cache_is_bounded_by_bytes() {
-    let mut c: MediaCache<u32> = MediaCache { map: HashMap::new(), bytes: 0 };
+    let mut c: MediaCache<u32> = MediaCache { map: HashMap::new(), bytes: 0, uses: 0 };
     let src = Arc::new(vec![0u8]);
     let big = CACHE_BYTES / 2 + 1;
     c.insert("a", &src, 1, big);
@@ -35,9 +35,24 @@ fn media_cache_is_bounded_by_bytes() {
     assert_eq!(c.get("huge", &src), None, "a value over the whole budget is not kept");
 }
 
+/// Scrolling past pictures lets go of those left behind, not of the ones on screen.
+#[test]
+fn media_cache_keeps_what_was_used_last() {
+    let mut c: MediaCache<u32> = MediaCache { map: HashMap::new(), bytes: 0, uses: 0 };
+    let src = Arc::new(vec![0u8]);
+    let third = CACHE_BYTES / 3;
+    for (name, v) in [("a", 1), ("b", 2), ("c", 3)] {
+        c.insert(name, &src, v, third);
+    }
+    assert_eq!(c.get("a", &src), Some(1));
+    c.insert("d", &src, 4, third);
+    assert_eq!(["a", "b", "c", "d"].map(|n| c.get(n, &src)), [Some(1), None, Some(3), Some(4)]);
+    assert_eq!(c.bytes, third * 3);
+}
+
 #[test]
 fn media_cache_counts_what_it_keeps_and_lets_sources_go() {
-    let mut c: MediaCache<Option<u32>> = MediaCache { map: HashMap::new(), bytes: 0 };
+    let mut c: MediaCache<Option<u32>> = MediaCache { map: HashMap::new(), bytes: 0, uses: 0 };
     let src = Arc::new(vec![0u8; 1000]);
     c.insert("broken", &src, None, 0);
     c.insert("pic", &src, Some(1), 24);
