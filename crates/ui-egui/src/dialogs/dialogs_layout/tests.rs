@@ -759,6 +759,19 @@ fn envelope_sizes_follow_the_interface_language_and_region() {
     crate::options::sync(&a);
 }
 
+/// Drag fields and sliders write the region's decimal mark, not only length fields.
+#[test]
+fn number_fields_follow_the_regions_decimal_mark() {
+    let ctx = egui::Context::default();
+    let mut a = app();
+    for (region, mark) in [("it-IT", ','), ("en-US", '.')] {
+        a.run("file.options", json!({"region": region})).unwrap();
+        let mut out = ctx.run_ui(Default::default(), |ui| a.logic(ui.ctx()));
+        out.textures_delta.clear();
+        assert_eq!(ctx.options(|o| o.decimal_separator), mark, "{region}");
+    }
+}
+
 /// #407: Labels builds a new document of the chosen sheet, or a single label.
 #[test]
 fn labels_dialog_builds_a_sheet() {
