@@ -303,3 +303,11 @@ the distance from the text). Missing fields are `none`, 0, no colour and 0, so a
 "right"?: pt}`: the alignment and indents as seen on the page, which each selected paragraph turns
 into its own start and end once `props` (a `bidi` in it, say) is applied. The Paragraph dialog sends
 only the fields that changed this way, as one command and so one undo step.
+
+## The open window: `letra --mcp`
+
+The app itself is also an MCP server for the window that is open, with the tools of its own
+assistant. Turn on **Let agents on this computer work in Nodalia apps** in Preferences ›
+Assistant (off by default), then copy the MCP configuration shown there into your agent. The
+command is `letra --mcp`. It listens on the loopback address only, with a new secret on each
+start, and it cannot open, save or export files.

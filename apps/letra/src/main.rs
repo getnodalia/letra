@@ -488,15 +488,6 @@ fn services(file_dialog: file_dialogs::Hook, cancel_file_dialog: file_dialogs::C
     }
 }
 
-/// Window, Dock and taskbar icon.
-fn app_icon() -> Option<egui::IconData> {
-    #[cfg(target_os = "macos")]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/letra-macos-512.png");
-    #[cfg(not(target_os = "macos"))]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/dev.danielmiguelt.Letra.png");
-    eframe::icon_data::from_png_bytes(png).map_err(|e| log::warn!("app icon: {e}")).ok()
-}
-
 const USAGE: &str = "\
 letra — the Letra desktop app
 
@@ -507,6 +498,7 @@ OPTIONS:
   --sample            open the sample document
   --control PORT      start the localhost control server on PORT, for agents and scripts
                       (or set LETRA_CONTROL_PORT); see docs/control-protocol.md
+  --mcp               let an agent work in the window that is open (see docs/mcp.md)
   --version           print the version
   -h, --help          print this help
 ";
@@ -576,7 +568,24 @@ fn open_non_unicode(app: &mut WordApp, path: &std::path::Path) {
 /// Parses the command line, installs logging and the panic hook, restores preferences and window
 /// geometry, opens requested documents or the Start screen, starts the control server when
 /// asked, and runs the eframe event loop.
+/// `letra --mcp`: an agent started this copy to reach the window that is open. It carries its
+/// messages between standard input and output, and opens no window.
+fn agent_pipe() {
+    if !nodalia_assistant::live::wanted() {
+        return;
+    }
+    let code = match nodalia_assistant::live::stdio("letra", "Letra") {
+        Ok(()) => 0,
+        Err(e) => {
+            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("letra: {e}\n"));
+            1
+        }
+    };
+    std::process::exit(code);
+}
+
 fn main() -> eframe::Result {
+    agent_pipe();
     #[cfg(windows)]
     if let Some(code) = print::isolated::helper_mode() {
         std::process::exit(code);
@@ -660,9 +669,9 @@ fn main() -> eframe::Result {
             .with_title_shown(false),
         ..Default::default()
     };
-    if let Some(icon) = app_icon() {
-        options.viewport = options.viewport.with_icon(icon);
-    }
+    // The drawing the person chose in Preferences; the official one until they do.
+    let icon = nodalia_app_icon::Chooser::load(&nodalia_app_icon::apps::LETRA, letra_control_key::settings_dir().filter(|_| prefs_enabled()));
+    options.viewport = options.viewport.with_icon(icon.window_icon());
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
     // DirectX 12 has no GPU driver or this is a 32-bit build, and compile DirectX 12 shaders with
     // FXC, which needs no DLL of ours (#603; see graphics.rs).
@@ -725,6 +734,9 @@ fn main() -> eframe::Result {
         "Letra",
         options,
         Box::new(move |cc| {
+            if let Err(e) = icon.install(&cc.egui_ctx) {
+                log::warn!("the app icon was not shown in the system: {e}");
+            }
             // The system region picks the new document's paper, the units and the decimal
             // separator (#838).
             let region = region::system();
