@@ -488,15 +488,6 @@ fn services(file_dialog: file_dialogs::Hook, cancel_file_dialog: file_dialogs::C
     }
 }
 
-/// Window, Dock and taskbar icon.
-fn app_icon() -> Option<egui::IconData> {
-    #[cfg(target_os = "macos")]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/letra-macos-512.png");
-    #[cfg(not(target_os = "macos"))]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/dev.danielmiguelt.Letra.png");
-    eframe::icon_data::from_png_bytes(png).map_err(|e| log::warn!("app icon: {e}")).ok()
-}
-
 const USAGE: &str = "\
 letra — the Letra desktop app
 
@@ -660,9 +651,9 @@ fn main() -> eframe::Result {
             .with_title_shown(false),
         ..Default::default()
     };
-    if let Some(icon) = app_icon() {
-        options.viewport = options.viewport.with_icon(icon);
-    }
+    // The drawing the person chose in Preferences; the official one until they do.
+    let icon = nodalia_app_icon::Chooser::load(&nodalia_app_icon::apps::LETRA, letra_control_key::settings_dir().filter(|_| prefs_enabled()));
+    options.viewport = options.viewport.with_icon(icon.window_icon());
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
     // DirectX 12 has no GPU driver or this is a 32-bit build, and compile DirectX 12 shaders with
     // FXC, which needs no DLL of ours (#603; see graphics.rs).
@@ -725,6 +716,9 @@ fn main() -> eframe::Result {
         "Letra",
         options,
         Box::new(move |cc| {
+            if let Err(e) = icon.install(&cc.egui_ctx) {
+                log::warn!("the app icon was not shown in the system: {e}");
+            }
             // The system region picks the new document's paper, the units and the decimal
             // separator (#838).
             let region = region::system();

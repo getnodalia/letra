@@ -227,6 +227,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     // The rows every Nodalia office app's Preferences opens with, their controls lined up.
     crate::rtl::grid(ui, egui::Grid::new("options_general").num_columns(2).spacing(vec2(24.0, 8.0)), |ui| {
         theme_picker(app, ui);
+        icon_picker(ui);
         window_controls_picker(app, ui);
         paper_color_picker(app, ui);
         language_picker(app, ui);
@@ -778,6 +779,22 @@ fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     if let Some(code) = nodalia_theme::office_prefs::segmented_row(ui, &look, tl!("Interface theme:"), current, &items) {
         let _ = app.run("ui.theme", json!({"value": code}));
     }
+}
+
+/// The app's icon, one of three drawings. The web build installs none to choose from.
+fn icon_picker(ui: &mut Ui) {
+    if !nodalia_app_icon::installed(ui.ctx()) {
+        return;
+    }
+    let look = office_look(Tokens::get(ui.ctx()).dark);
+    let code = crate::i18n::current().code();
+    ui.label(
+        egui::RichText::new(nodalia_app_icon::texts(code).title)
+            .font(egui::FontId::new(13.5, look.regular.clone()))
+            .color(nodalia_theme::for_egui::color(look.palette.text_primary)),
+    );
+    nodalia_app_icon::preferences(ui, code);
+    ui.end_row();
 }
 
 /// Which window controls the Linux and BSD desktop app draws: NDL's round ones (the default) or

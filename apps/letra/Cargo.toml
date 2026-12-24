@@ -21,6 +21,7 @@ letra-ui-egui = { workspace = true }
 # The control key file's location (shared with the MCP bridge).
 letra-control-key = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11", "links"] }
+nodalia-app-icon = { workspace = true }
 egui = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
