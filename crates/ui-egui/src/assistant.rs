@@ -55,7 +55,11 @@ impl WordApp {
     pub(crate) fn assistant_mut(&mut self) -> Option<&mut Assistant> {
         if self.assistant.is_none() {
             let ctx = self.ctx.clone()?;
-            self.assistant = Some(Assistant::for_app("letra", Arc::new(move || ctx.request_repaint())));
+            let wake = Arc::new(move || {
+                ctx.request_repaint();
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+            });
+            self.assistant = Some(Assistant::for_app("letra", wake).reachable_as("letra", env!("CARGO_PKG_VERSION")));
         }
         self.assistant.as_mut()
     }
@@ -97,9 +101,12 @@ impl WordApp {
         Some(result)
     }
 
-    /// Runs the model's pending tool calls and moves its answer along. Called once a frame.
+    /// Runs the model's pending tool calls, moves its answer along and answers the person's own
+    /// agents. Called once a frame, also while the window is hidden.
     pub(crate) fn poll_assistant(&mut self) {
-        if self.assistant.is_none() {
+        // An agent must find the window before anyone has opened the chat. A drag in progress
+        // is the person's own edit: a call waits for it.
+        if self.assistant_mut().is_none() || self.ctx.as_ref().is_some_and(|c| c.input(|i| i.pointer.any_down())) {
             return;
         }
         if self.with_assistant(|a, host| a.poll(host)).unwrap_or(false)

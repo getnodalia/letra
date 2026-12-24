@@ -507,6 +507,7 @@ OPTIONS:
   --sample            open the sample document
   --control PORT      start the localhost control server on PORT, for agents and scripts
                       (or set LETRA_CONTROL_PORT); see docs/control-protocol.md
+  --mcp               let an agent work in the window that is open (see docs/mcp.md)
   --version           print the version
   -h, --help          print this help
 ";
@@ -576,7 +577,24 @@ fn open_non_unicode(app: &mut WordApp, path: &std::path::Path) {
 /// Parses the command line, installs logging and the panic hook, restores preferences and window
 /// geometry, opens requested documents or the Start screen, starts the control server when
 /// asked, and runs the eframe event loop.
+/// `letra --mcp`: an agent started this copy to reach the window that is open. It carries its
+/// messages between standard input and output, and opens no window.
+fn agent_pipe() {
+    if !nodalia_assistant::live::wanted() {
+        return;
+    }
+    let code = match nodalia_assistant::live::stdio("letra", "Letra") {
+        Ok(()) => 0,
+        Err(e) => {
+            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("letra: {e}\n"));
+            1
+        }
+    };
+    std::process::exit(code);
+}
+
 fn main() -> eframe::Result {
+    agent_pipe();
     #[cfg(windows)]
     if let Some(code) = print::isolated::helper_mode() {
         std::process::exit(code);
