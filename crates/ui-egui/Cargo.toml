@@ -9,12 +9,11 @@ description = "Letra egui front end (Word-style ribbon UI); swappable: nothing b
 workspace = true
 
 [dependencies]
-nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad" }
+nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "683a63151749f17f6462f990324aeb38e006eeda" }
 # Interface translations: lookup, fallback, plurals and system-locale matching over the nodalia-i18n
 # catalogs that `build.rs` embeds from `NODALIA_I18N_DIR` (getnodalia/foundation (vendor/nodalia-i18n), pinned in
-# `nodalia-i18n.rev`). Same nodalia-libs rev as nodalia-ui; it brings lazy per-locale parsing
-# (#247), ICU4X plural rules and bidi isolates around inserted values.
-nodalia-i18n = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad" }
+# `nodalia-i18n.rev`). Use the same Foundation 1.0 translation types as nodalia-ui.
+nodalia-i18n = { git = "https://github.com/getnodalia/foundation", rev = "98a42a44e8260daa522c950fb3f2a79a62761b12", version = "1.0.0" }
 nodalia-app-icon = { workspace = true }
 nodalia-theme = { workspace = true }
 nodalia-caption.workspace = true
