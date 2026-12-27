@@ -4096,7 +4096,7 @@ dependencies = [
 [[package]]
 name = "nodalia-ui"
 version = "0.1.0"
-source = "git+https://github.com/getnodalia/foundation?rev=11ff7ed7ab1ae26e3f46fc4296ef6edb14104d25#11ff7ed7ab1ae26e3f46fc4296ef6edb14104d25"
+source = "git+https://github.com/getnodalia/foundation?rev=412a4fa0e166ec5843ba6711e8dac83e9c3c5089#412a4fa0e166ec5843ba6711e8dac83e9c3c5089"
 dependencies = [
  "egui",
  "epaint",
