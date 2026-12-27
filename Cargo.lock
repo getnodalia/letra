@@ -4230,7 +4230,7 @@ dependencies = [
 [[package]]
 name = "nodalia-xml"
 version = "0.1.0"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=1dee88b886156b2c81a104b6a43820135b26ae7a#1dee88b886156b2c81a104b6a43820135b26ae7a"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=54e1205843c1333b0d753c96141c5390c6e3bbb3#54e1205843c1333b0d753c96141c5390c6e3bbb3"
 dependencies = [
  "nodalia-xml 1.0.0",
 ]
@@ -4238,7 +4238,7 @@ dependencies = [
 [[package]]
 name = "nodalia-xml"
 version = "1.0.0"
-source = "git+https://github.com/getnodalia/foundation?rev=98a42a44e8260daa522c950fb3f2a79a62761b12#98a42a44e8260daa522c950fb3f2a79a62761b12"
+source = "git+https://github.com/getnodalia/foundation?rev=cb91aceff7e97a477858d699b5f41c0f68e7ed1b#cb91aceff7e97a477858d699b5f41c0f68e7ed1b"
 dependencies = [
  "memchr",
  "serde",
