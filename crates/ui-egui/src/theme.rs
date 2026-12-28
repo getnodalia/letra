@@ -812,6 +812,7 @@ pub fn font_definitions_language_arabic(
         add_cjk(&mut fonts, format!("system {}", f.family), data);
     }
     // Symbols and emoji fall back to egui's defaults (kept in the families).
+    nodalia_arco::install!(egui, fonts, UI);
     fonts
 }
 
@@ -1267,7 +1268,7 @@ mod tests {
     }
 
     /// The test root declares egui's `default_fonts` and `monochrome_emoji_fonts` features
-    /// explicitly (kittest's own dev-dependencies do not propagate). Letra inserts Inter at
+    /// explicitly (kittest's own dev-dependencies do not propagate). Letra inserts Arco and Inter at
     /// the front and SourceSans after egui's complete default fallback block, including the
     /// monochrome emoji faces. Production keeps only `default_fonts` through eframe.
     /// An installed Arabic font is read for an Arabic interface only (`system_arabic`), and the
@@ -1289,8 +1290,8 @@ mod tests {
         let defs = super::font_definitions(false, false);
         let prop = &defs.families[&egui::FontFamily::Proportional];
         assert_eq!(
-            prop.iter().take(6).map(String::as_str).collect::<Vec<_>>(),
-            ["Inter", "Ubuntu-Light", "egui-icons", "NotoEmoji-Regular", "emoji-icon-font", "SourceSans"]
+            prop.iter().take(8).map(String::as_str).collect::<Vec<_>>(),
+            ["Nodalia-UI-Regular", "Inter", "Ubuntu-Light", "egui-icons", "Nodalia-Emoji", "NotoEmoji-Regular", "emoji-icon-font", "SourceSans"]
         );
     }
 
