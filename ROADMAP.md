@@ -1,6 +1,6 @@
 # Letra roadmap
 
-> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-11-12 · **Change:** minor (added layout.fitOnePage and its Layout › Page Setup ribbon button to condense a multi-page document by one page while preserving typography hierarchy); previously minor (#3398: persistent screen paper colors; parity estimates unchanged); previously minor (#3693: additional Delete Previous Sentence command and shortcut; Word-parity estimates unchanged)
+> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-12-28 · **Change:** minor (Foundation ZIP 1.0 in document packages). Previous update: minor (added layout.fitOnePage and its Layout › Page Setup ribbon button to condense a multi-page document by one page while preserving typography hierarchy); previously minor (#3398: persistent screen paper colors; parity estimates unchanged); previously minor (#3693: additional Delete Previous Sentence command and shortcut; Word-parity estimates unchanged)
 > **CLI path update:** 2026-11-04 · Options before a non-Unicode input filename no longer make the CLI reject that filename; text option values still require Unicode; `run --file` and `run --script` retain native paths. No ranked gap or readiness estimate changes.
 > **Floating anchor row segments:** 2026-11-07 · A floating anchor after a manual page/column break counts visible content on the far side of the same wrapped row. Marker-only cover anchors retain their previous-page rule. Synthetic picture spacing, placement and history controls; no new native Word measurement. Readiness estimates unchanged.
 
@@ -151,6 +151,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 ## Progress log
 
+- 2026-12-28 — Foundation ZIP reads and writes document packages. The initial entry count probe is separate from validation when opening the document. The DOCX and ODT test checks body text and titles.
 - 2026-12-22: Academic review and side panes (0.18.5): the Academic pane is drawn with the shared Nodalia pieces (the style guide in a dropdown with what it sets, one main button, each finding a card with its fix, grouped with an icon and a count) and every docked task pane is a rounded island a whole gap from the window and the page (`panes::tests::docked_panes_are_islands_apart_from_the_window_and_the_page`). The Accessibility, Comments, Clipboard, Styles, Proofing, Restrict Editing, Format Shape, Style Inspector and Alt Text panes share those pieces (`pane_parts.rs`), the checker's findings are translated (Spanish; other languages show English), and File's side menu draws every icon in one ink. Navigation's Pages tab shows page thumbnails (`the_pages_tab_pictures_the_pages_and_goes_to_them`) and the Styles list opens on the current style (`the_styles_pane_scrolls_to_the_current_style`). Looked at in light, dark and Spanish on Linux only.
 - 2026-12-21: Suite icons and look (0.16.0): the ribbon's flat tools have colour drawings, a command shared with Celdas and Lámina has one icon in the three apps (`commands_shared_by_the_office_apps_use_the_suite_icons`), pens show the colour they write with, the ribbon is one island on the window and active buttons have no outline. Checked with light and dark screenshots on Linux only.
 - 2026-12-16: The AI assistant builds finished documents from prompts alone (0.13.0). `build_document` composes cover, headings, emphasis, lists, quotes, call-outs, tables, contents, header and page numbers in one undo step; `set_design`, `style_blocks` and `run_commands` refine it; `review.design` (Review › Proofing › Check Design) finds blank paragraphs, fake headings, walls of text, tables without a header and tiny text, and the assistant runs it after its changes. Autonomous by default, shared and per-app settings for the Nodalia Launcher. Tested with scripted tool calls; no real model provider was exercised.
@@ -948,6 +949,7 @@ MATH glyphs that reference the same construction now share its immutable variant
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Read and write DOCX and ODT packages through Foundation ZIP 1.0. Test the document body and title. Scores unchanged. |
 | 2026-10-30 | trivial | Progress log: under Track Changes a list item deleted whole shows its number as deleted text, in the deletion's colour and mark (#4828); readiness unchanged |
 | 2026-11-10 | trivial | Save As on Linux: the desktop portal's Save dialog reports the file type picked, updating the extension so saving as PDF writes a .pdf (#6180) |
 | 2026-11-04 | trivial | Progress log: #4501 refactor regressions restored (#4683) |

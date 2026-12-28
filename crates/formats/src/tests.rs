@@ -1204,3 +1204,23 @@ fn latex_export_keeps_repeated_spaces() {
     let d = crate::import("tex", tex.as_bytes()).unwrap().unwrap();
     assert_eq!(para_texts(&d), vec!["a  b   c".to_string()]);
 }
+
+#[test]
+fn shared_archives_keep_odt_and_docx_parts_and_metadata() {
+    let source = sample();
+    let odt = crate::odt::export(&source).unwrap();
+    let docx = letra_docx::write(&source).unwrap();
+    assert!(nodalia_zip::matches_mimetype(&odt, b"application/vnd.oasis.opendocument.text", crate::MAX_ZIP_ENTRIES));
+    let limits = nodalia_zip::Limits { max_entries: crate::MAX_ZIP_ENTRIES, max_total_bytes: 16 << 20 };
+    for (bytes, main) in [(&odt, "content.xml"), (&docx, "word/document.xml")] {
+        let mut archive = nodalia_zip::Archive::open(bytes, limits).unwrap();
+        assert!(!archive.has_duplicate_names());
+        assert!(archive.contains(main));
+        assert_eq!(archive.budget().used(), 0);
+        let xml = archive.read(main, limits.max_total_bytes).unwrap().unwrap();
+        assert_eq!(archive.budget().used(), xml.len() as u64);
+        assert!(String::from_utf8(xml).unwrap().contains("Main Heading"));
+    }
+    assert_eq!(crate::odt::import(&odt).unwrap().core.title, source.core.title);
+    assert_eq!(letra_docx::read(&docx).unwrap().core.title, source.core.title);
+}
