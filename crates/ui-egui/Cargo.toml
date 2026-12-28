@@ -9,7 +9,7 @@ description = "Letra egui front end (Word-style ribbon UI); swappable: nothing b
 workspace = true
 
 [dependencies]
-nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad" }
+nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "412a4fa0e166ec5843ba6711e8dac83e9c3c5089" }
 # Interface translations: lookup, fallback, plurals and system-locale matching over the nodalia-i18n
 # catalogs that `build.rs` embeds from `NODALIA_I18N_DIR` (getnodalia/foundation (vendor/nodalia-i18n), pinned in
 # `nodalia-i18n.rev`). The shared UI re-exports the same Foundation types.
