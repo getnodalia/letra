@@ -3632,8 +3632,8 @@ dependencies = [
 
 [[package]]
 name = "nodalia-atomic"
-version = "0.1.0"
-source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
+version = "1.0.0"
+source = "git+https://github.com/getnodalia/foundation?rev=f4988fbaea19a2e9d1e0fe98a61f7aec0aa92b51#f4988fbaea19a2e9d1e0fe98a61f7aec0aa92b51"
 dependencies = [
  "rustix 1.1.5",
 ]
@@ -3725,7 +3725,7 @@ dependencies = [
 [[package]]
 name = "nodalia-font-catalog"
 version = "0.1.0"
-source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
+source = "git+https://github.com/getnodalia/foundation?rev=02e3fff6cbae4293c8aa6ce94c57df29194f7a40#02e3fff6cbae4293c8aa6ce94c57df29194f7a40"
 dependencies = [
  "fontique",
  "harfrust 0.13.3",
@@ -3740,7 +3740,7 @@ dependencies = [
 [[package]]
 name = "nodalia-font-store"
 version = "0.1.0"
-source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
+source = "git+https://github.com/getnodalia/foundation?rev=02e3fff6cbae4293c8aa6ce94c57df29194f7a40#02e3fff6cbae4293c8aa6ce94c57df29194f7a40"
 dependencies = [
  "cap-primitives",
  "flate2",
