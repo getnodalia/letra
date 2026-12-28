@@ -1290,8 +1290,8 @@ mod tests {
         let defs = super::font_definitions(false, false);
         let prop = &defs.families[&egui::FontFamily::Proportional];
         assert_eq!(
-            prop.iter().take(7).map(String::as_str).collect::<Vec<_>>(),
-            ["Nodalia-UI-Regular", "Inter", "Ubuntu-Light", "egui-icons", "NotoEmoji-Regular", "emoji-icon-font", "SourceSans"]
+            prop.iter().take(8).map(String::as_str).collect::<Vec<_>>(),
+            ["Nodalia-UI-Regular", "Inter", "Ubuntu-Light", "egui-icons", "Nodalia-Emoji", "NotoEmoji-Regular", "emoji-icon-font", "SourceSans"]
         );
     }
 
