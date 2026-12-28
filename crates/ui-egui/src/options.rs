@@ -298,7 +298,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     });
     note(ui, "New comments and tracked changes are recorded under this name and these initials.");
     #[cfg(not(target_arch = "wasm32"))]
-    nodalia_cloud_ui::preferences(ui, "letra", crate::i18n::current().code());
+    nodalia_cloud_ui::preferences_with_catalog(ui, "letra", crate::i18n::current().code(), crate::i18n::t);
 }
 
 fn display(app: &mut WordApp, ui: &mut Ui) {
