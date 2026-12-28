@@ -9,7 +9,7 @@ description = "Letra egui front end (Word-style ribbon UI); swappable: nothing b
 workspace = true
 
 [dependencies]
-nodalia-arco = { git = "https://github.com/getnodalia/foundation", rev = "230b07dc968cd1d6dcfa50edc93f8310b3ea815a" }
+nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "fc16246ffac003508b4afcb09c177f171c8f169b" }
 nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad" }
 # Interface translations: lookup, fallback, plurals and system-locale matching over the nodalia-i18n
 # catalogs that `build.rs` embeds from `NODALIA_I18N_DIR` (getnodalia/foundation (vendor/nodalia-i18n), pinned in
