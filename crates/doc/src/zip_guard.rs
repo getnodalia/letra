@@ -1,9 +1,10 @@
-//! A bytes-only check of a ZIP package's declared entry count, run before anything opens the ZIP
-//! (#3660). The logic lives in `nodalia-zip`; this wraps its error as a `String`.
+//! Count-only check while identifying document formats (#3660).
+//! The package reader separately validates the complete directory and each member.
 
-/// Refuse `bytes` when the end record `zip` would use declares more than `max_entries` entries.
+/// Reject excessive declarations before indexing. An inconclusive probe may
+/// still be a plain text file, a partial download or another document format.
 pub fn check(bytes: &[u8], max_entries: u64) -> Result<(), String> {
-    nodalia_zip::check_entry_count(bytes, max_entries).map_err(|e| e.to_string())
+    nodalia_zip::probe_entry_count(bytes, max_entries).map_err(|e| e.to_string())
 }
 
 /// A ZIP64 package declaring `entries` entries: regression input for the readers' tests.
