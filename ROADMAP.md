@@ -151,6 +151,8 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 ## Progress log
 
+- **2026-12-29** · The font store publishes its files through Foundation 1.0 and checks for changes made during a write. The document formats are unchanged.
+
 - 2026-12-28 — Compare DOCX and ODT XML across multiple DEFLATE blocks and check recovered paragraphs.
 - 2026-12-28 — Foundation ZIP reads and writes document packages. The initial entry count probe is separate from validation when opening the document. The DOCX and ODT test checks body text and titles.
 - 2026-12-22: Academic review and side panes (0.18.5): the Academic pane is drawn with the shared Nodalia pieces (the style guide in a dropdown with what it sets, one main button, each finding a card with its fix, grouped with an icon and a count) and every docked task pane is a rounded island a whole gap from the window and the page (`panes::tests::docked_panes_are_islands_apart_from_the_window_and_the_page`). The Accessibility, Comments, Clipboard, Styles, Proofing, Restrict Editing, Format Shape, Style Inspector and Alt Text panes share those pieces (`pane_parts.rs`), the checker's findings are translated (Spanish; other languages show English), and File's side menu draws every icon in one ink. Navigation's Pages tab shows page thumbnails (`the_pages_tab_pictures_the_pages_and_goes_to_them`) and the Styles list opens on the current style (`the_styles_pane_scrolls_to_the_current_style`). Looked at in light, dark and Spanish on Linux only.
