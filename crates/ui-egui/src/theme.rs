@@ -812,6 +812,7 @@ pub fn font_definitions_language_arabic(
         add_cjk(&mut fonts, format!("system {}", f.family), data);
     }
     // Symbols and emoji fall back to egui's defaults (kept in the families).
+    nodalia_arco::install!(egui, fonts, UI);
     fonts
 }
 
