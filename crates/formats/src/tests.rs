@@ -1224,3 +1224,26 @@ fn shared_archives_keep_odt_and_docx_parts_and_metadata() {
     assert_eq!(crate::odt::import(&odt).unwrap().core.title, source.core.title);
     assert_eq!(letra_docx::read(&docx).unwrap().core.title, source.core.title);
 }
+
+#[test]
+fn multi_block_paragraphs_are_identical_from_memory_and_seekable_documents() {
+    let line = "Geometría Δp, tablas & medidas. ".repeat(120) + "fin";
+    let original = vec![line; 96];
+    let doc = Document::from_text(&original.join("\n"));
+    let odt = crate::odt::export(&doc).unwrap();
+    let docx = letra_docx::write(&doc).unwrap();
+    for (bytes, name) in [(&odt, "content.xml"), (&docx, "word/document.xml")] {
+        let limits = nodalia_zip::Limits { max_entries: crate::MAX_ZIP_ENTRIES, max_total_bytes: 16 << 20 };
+        let mut reader = nodalia_zip::Archive::open(bytes, limits).unwrap();
+        let size = reader.declared_size(name).unwrap();
+        assert!(size > 256 << 10);
+        let mut disk = nodalia_zip::SeekArchive::open(std::io::Cursor::new(bytes), limits.max_entries).unwrap();
+        assert_eq!(disk.declared_size(name), Some(size));
+        assert!(disk.compressed_size(name).is_some_and(|n| n * 4 < size));
+        assert!(disk.read(name, size - 1).is_err());
+        let xml = disk.read(name, size).unwrap().unwrap();
+        assert_eq!(reader.read(name, size).unwrap(), Some(xml));
+    }
+    assert_eq!(para_texts(&crate::odt::import(&odt).unwrap()), original);
+    assert_eq!(para_texts(&letra_docx::read(&docx).unwrap()), original);
+}
