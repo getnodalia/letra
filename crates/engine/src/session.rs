@@ -260,6 +260,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// Stamp an asynchronous save so later changes remain dirty.
+    pub fn cloud_save_revision(&self) -> u64 {
+        self.rev
+    }
+
     /// File name of the persisted custom dictionary inside the settings folder.
     pub const USER_DICT_FILE: &str = "custom-dictionary.txt";
     /// My Library (References › Source Manager) in the settings folder.

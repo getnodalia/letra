@@ -3285,6 +3285,7 @@ dependencies = [
  "nodalia-arco",
  "nodalia-assistant",
  "nodalia-caption",
+ "nodalia-cloud-ui",
  "nodalia-i18n",
  "nodalia-theme",
  "nodalia-ui",
@@ -3645,7 +3646,7 @@ dependencies = [
  "egui",
  "getrandom 0.4.3",
  "keyring",
- "nodalia-secrets",
+ "nodalia-secrets 0.1.0-alpha.1 (git+https://github.com/getnodalia/nodalia-design?rev=011120c7b1f10d776bd5383918013b0120861979)",
  "nodalia-theme",
  "serde_json",
  "ureq",
@@ -3672,6 +3673,29 @@ dependencies = [
 name = "nodalia-cfb"
 version = "0.1.0"
 source = "git+https://github.com/getnodalia/foundation?rev=cc4a0d8d7e54ccbc4de8858d813129011336eaad#cc4a0d8d7e54ccbc4de8858d813129011336eaad"
+
+[[package]]
+name = "nodalia-cloud"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=268888c7e0d7b21922feac9e083f64dff336e489#268888c7e0d7b21922feac9e083f64dff336e489"
+dependencies = [
+ "keyring",
+ "nodalia-secrets 0.1.0-alpha.1 (git+https://github.com/getnodalia/nodalia-design?rev=268888c7e0d7b21922feac9e083f64dff336e489)",
+ "quick-xml",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "nodalia-cloud-ui"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=268888c7e0d7b21922feac9e083f64dff336e489#268888c7e0d7b21922feac9e083f64dff336e489"
+dependencies = [
+ "egui",
+ "nodalia-cloud",
+ "nodalia-theme",
+ "rfd",
+]
 
 [[package]]
 name = "nodalia-codepage"
@@ -4063,6 +4087,14 @@ dependencies = [
 name = "nodalia-secrets"
 version = "0.1.0-alpha.1"
 source = "git+https://github.com/getnodalia/nodalia-design?rev=011120c7b1f10d776bd5383918013b0120861979#011120c7b1f10d776bd5383918013b0120861979"
+dependencies = [
+ "security-framework",
+]
+
+[[package]]
+name = "nodalia-secrets"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=268888c7e0d7b21922feac9e083f64dff336e489#268888c7e0d7b21922feac9e083f64dff336e489"
 dependencies = [
  "security-framework",
 ]

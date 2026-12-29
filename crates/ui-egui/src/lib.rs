@@ -663,6 +663,8 @@ fn migrate_units(v: &mut Value) {
 
 /// The application.
 pub struct WordApp {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) cloud_saves: nodalia_cloud_ui::copies::Saves,
     pub session: Session,
     pub ui: UiState,
     pub services: Services,
