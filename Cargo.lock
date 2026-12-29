@@ -3062,6 +3062,7 @@ dependencies = [
  "base64 0.23.1",
  "letra-geom",
  "log",
+ "nodalia-base64",
  "nodalia-codepage",
  "nodalia-zip",
  "proptest",
@@ -3637,6 +3638,11 @@ source = "git+https://github.com/getnodalia/foundation?rev=f4988fbaea19a2e9d1e0f
 dependencies = [
  "rustix 1.1.5",
 ]
+
+[[package]]
+name = "nodalia-base64"
+version = "1.0.0"
+source = "git+https://github.com/getnodalia/foundation?rev=4c45e7ad7461af80f0fdf3da1e99c21b11c42939#4c45e7ad7461af80f0fdf3da1e99c21b11c42939"
 
 [[package]]
 name = "nodalia-caption"
