@@ -8,9 +8,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use base64::Engine as _;
-use base64::display::Base64Display;
-use base64::engine::general_purpose::STANDARD;
 use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, Serializer};
 
@@ -21,7 +18,7 @@ struct Encoded<'a>(&'a [u8]);
 
 impl Serialize for Encoded<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(&Base64Display::new(self.0, &STANDARD))
+        s.collect_str(&nodalia_base64::display(self.0))
     }
 }
 
@@ -70,11 +67,15 @@ impl<'de> Visitor<'de> for BytesVisitor {
     }
 
     fn visit_str<E: de::Error>(self, text: &str) -> Result<Vec<u8>, E> {
-        STANDARD.decode(text).map_err(|e| E::custom(format!("bytes are not valid base64: {e}")))
+        nodalia_base64::decode(text).ok_or_else(|| E::custom("bytes are not valid base64: expected a padded standard payload"))
     }
 
     fn visit_bytes<E: de::Error>(self, bytes: &[u8]) -> Result<Vec<u8>, E> {
         Ok(bytes.to_vec())
+    }
+
+    fn visit_byte_buf<E: de::Error>(self, bytes: Vec<u8>) -> Result<Vec<u8>, E> {
+        Ok(bytes)
     }
 
     /// The form written before: one number per byte.
@@ -111,6 +112,33 @@ mod tests {
             assert_eq!(serde_json::from_str::<Parts>(&text).unwrap(), p, "{n}");
         }
         assert_eq!(serde_json::to_string(&parts(&[("m", b"Man"), ("ma", b"Ma")])).unwrap(), r#"{"media":{"m":"TWFu","ma":"TWE="}}"#);
+    }
+
+    #[test]
+    fn recovery_matches_the_previous_codec_across_chunk_boundaries() {
+        use base64::Engine as _;
+        use base64::engine::general_purpose::STANDARD;
+
+        let bytes: Vec<u8> = (0..=255).cycle().take((1 << 20) + 1).collect();
+        for n in [767, 768, 769, 1535, 1536, 1537, bytes.len()] {
+            let media = &bytes[..n];
+            let expected = format!(r#"{{"media":{{"part":"{}"}}}}"#, STANDARD.encode(media));
+            let original = parts(&[("part", media)]);
+            let mut out = Vec::new();
+            serde_json::to_writer(&mut out, &original).unwrap();
+            assert_eq!(out, expected.as_bytes(), "saved bytes at {n}");
+            assert_eq!(serde_json::from_slice::<Parts>(&out).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn recovery_rejects_noncanonical_strings_even_among_legacy_arrays() {
+        for bad in ["TQ", "TWE", "TR==", "TWF=", "TQ==TQ==", "T Q==", "TQ===", "-_8=", "é=="] {
+            let text = format!(r#"{{"media":{{"a":[0,1],"b":"{bad}"}}}}"#);
+            assert!(serde_json::from_str::<Parts>(&text).is_err(), "{bad}");
+        }
+        let mixed = r#"{"media":{"a":[0,1],"b":"+/8="}}"#;
+        assert_eq!(serde_json::from_str::<Parts>(mixed).unwrap(), parts(&[("a", &[0, 1]), ("b", &[251, 255])]));
     }
 
     #[test]
