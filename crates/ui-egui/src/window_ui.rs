@@ -167,6 +167,8 @@ impl WordApp {
             // App-wide.
             session: _,
             services: _,
+            #[cfg(not(target_arch = "wasm32"))]
+            cloud_saves: _,
             recent_thumbs: _,
             printing: _,
             print_feedback_seen: _,
