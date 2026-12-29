@@ -1,6 +1,6 @@
 # Letra roadmap
 
-> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-12-29 · **Change:** minor (Foundation Base64 for native JSON and recovery, scores unchanged). Previous update: minor (adaptive compression for DOCX and ODT. Previous update: Foundation ZIP 1.0 in document packages). Previous update: minor (added layout.fitOnePage and its Layout › Page Setup ribbon button to condense a multi-page document by one page while preserving typography hierarchy); previously minor (#3398: persistent screen paper colors; parity estimates unchanged); previously minor (#3693: additional Delete Previous Sentence command and shortcut; Word-parity estimates unchanged)
+> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-12-29 · **Change:** minor (native text and OfficeArt decoding, scores unchanged). Previous update: minor (adaptive compression for DOCX and ODT. Previous update: Foundation ZIP 1.0 in document packages). Previous update: minor (added layout.fitOnePage and its Layout › Page Setup ribbon button to condense a multi-page document by one page while preserving typography hierarchy); previously minor (#3398: persistent screen paper colors; parity estimates unchanged); previously minor (#3693: additional Delete Previous Sentence command and shortcut; Word-parity estimates unchanged)
 > **CLI path update:** 2026-11-04 · Options before a non-Unicode input filename no longer make the CLI reject that filename; text option values still require Unicode; `run --file` and `run --script` retain native paths. No ranked gap or readiness estimate changes.
 > **Floating anchor row segments:** 2026-11-07 · A floating anchor after a manual page/column break counts visible content on the far side of the same wrapped row. Marker-only cover anchors retain their previous-page rule. Synthetic picture spacing, placement and history controls; no new native Word measurement. Readiness estimates unchanged.
 
@@ -151,6 +151,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 ## Progress log
 
+- **2026-12-29** · Text import shares Foundation’s Unicode and single-byte readers and reuses the decoded buffer for LF input. The DOC and XLS adapters now decompress metafiles with Foundation Inflate.
 - **2026-12-29** · Recovery and native JSON stream embedded parts through Foundation Base64 with at most 1 KiB of encoding scratch text. Documents with numeric byte arrays still open.
 
 - **2026-12-29** · The font store publishes its files through Foundation 1.0 and checks for changes made during a write. The document formats are unchanged.
@@ -954,6 +955,7 @@ MATH glyphs that reference the same construction now share its immutable variant
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Foundation handles Unicode, 12 single-byte encodings and compressed OfficeArt records. Tests check BOM precedence, line breaks, size limits and damaged data. |
 | 2026-12-29 | minor | Embedded media and passthrough bytes use Foundation Base64. Tests compare saved JSON with the previous writer and cover mixed legacy arrays. |
 | 2026-12-28 | minor | Compare DOCX and ODT XML across multiple DEFLATE blocks and check recovered paragraphs. Scores unchanged. |
 | 2026-12-28 | minor | Read and write DOCX and ODT packages through Foundation ZIP 1.0. Test the document body and title. Scores unchanged. |

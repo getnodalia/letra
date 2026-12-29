@@ -37,8 +37,8 @@ letra-mcp = { path = "crates/mcp" }
 letra-zotero = { path = "crates/zotero" }
 letra-control-key = { path = "crates/control-key" }
 letra-ui-egui = { path = "crates/ui-egui" }
-nodalia-codepage = { git = "https://github.com/getnodalia/foundation", rev = "30da75716bad8c2dd1158f6d56dde28cb2c94724", version = "=1.0.0" }
-nodalia-metafile = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
+nodalia-codepage = { git = "https://github.com/getnodalia/foundation", rev = "4582fe5e3b48617c25c013f89de046fdff0b28cd", version = "=1.0.0" }
+nodalia-metafile = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }
@@ -79,30 +79,28 @@ nodalia-update = { git = "https://github.com/getnodalia/nodalia-design", rev = "
 nodalia-app-icon = { git = "https://github.com/getnodalia/nodalia-design", rev = "39bd314b7a2cb09b6634251e7f200e9ddbad7ec3", features = ["egui"] }
 nodalia-assistant = { git = "https://github.com/getnodalia/nodalia-design", rev = "763908e87f9f785b7ed23dad483d801605269328", features = ["egui"] }
 nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "763908e87f9f785b7ed23dad483d801605269328", features = ["egui", "creator"] }
-nodalia-wordmodel = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-docx = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
+nodalia-wordmodel = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-docx = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
 nodalia-mcp-server = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", version = "=0.1.0" }
-nodalia-rtf = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0", features = ["doc"] }
-nodalia-doc-binary = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-flow = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-odf = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0", features = ["text"] }
-nodalia-markdown = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-html = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0", features = ["flow"] }
-nodalia-latex = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-math = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-mime = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0", features = ["detect"] }
+nodalia-rtf = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0", features = ["doc"] }
+nodalia-doc-binary = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-flow = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-odf = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0", features = ["text"] }
+nodalia-markdown = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-html = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0", features = ["flow"] }
+nodalia-latex = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-math = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-mime = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0", features = ["detect"] }
 nodalia-sheet = { git = "https://github.com/getnodalia/foundation", rev = "b5b3e0d0daf65f56549e9c87baf828b980bedc85", version = "=1.0.0" }
-nodalia-ods = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-xls = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
-nodalia-xlsx = { git = "https://github.com/getnodalia/foundation", rev = "8d9ad026f906de1d5fb949e46334d5a4194655d6", version = "=0.1.0" }
+nodalia-ods = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-xls = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
+nodalia-xlsx = { git = "https://github.com/getnodalia/foundation", rev = "3a79e061dce8da0c3c86f59bcea077c6c38e12a9", version = "=0.1.0" }
 nodalia-xml = { git = "https://github.com/getnodalia/foundation", rev = "cb91aceff7e97a477858d699b5f41c0f68e7ed1b", version = "=1.0.0" }
-nodalia-zip = { git = "https://github.com/getnodalia/foundation", rev = "30da75716bad8c2dd1158f6d56dde28cb2c94724", version = "=1.0.0" }
-# zlib streams (compressed metafile pictures in `.doc` drawings); already in the lock as a dependency of other crates.
-miniz_oxide = "0.9"
+nodalia-zip = { git = "https://github.com/getnodalia/foundation", rev = "4582fe5e3b48617c25c013f89de046fdff0b28cd", version = "=1.0.0" }
 cfb = "0.15"
 # Legacy text encodings (GBK/GB18030, Big5, Shift_JIS, EUC-KR, single-byte code pages) for plain
-# text and CSV recipient lists (#778): encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause), pure
-# Rust (Firefox's). Detection is nodalia-mime's `detect` feature.
+# encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause). Used by the engine and as the formats
+# test oracle. Named and unlabelled text files use nodalia-mime's detect feature.
 encoding_rs = "0.8"
 # chardetng (Apache-2.0 OR MIT): only the formats test oracle for the old detector uses it directly.
 chardetng = "1"
