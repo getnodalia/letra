@@ -21,12 +21,42 @@ fn write_copy(app: &WordApp, name: &str) -> Result<Vec<u8>, String> {
 
 pub(super) fn open(app: &mut WordApp, ui: &mut Ui) -> bool {
     let lang = crate::i18n::current().code();
-    nodalia_cloud_ui::copies::open_copy(ui, "letra", lang, "docx", |name, bytes| read_copy(app, name, bytes))
+    nodalia_cloud_ui::copies::open_document(ui, "letra", lang, "docx", |name, data, remote| {
+        read_copy(app, name, data)?;
+        if let Some(remote) = remote {
+            app.cloud_saves.bind(app.session.document_id(), remote);
+            app.session.dirty = false;
+        }
+        Ok(())
+    })
 }
 
 pub(super) fn save(app: &WordApp, ui: &mut Ui) {
     let lang = crate::i18n::current().code();
     nodalia_cloud_ui::copies::save_copy(ui, "letra", lang, "docx", |name| write_copy(app, name));
+}
+
+pub(crate) fn tick(app: &mut WordApp, ctx: &egui::Context) {
+    let id = app.session.document_id();
+    app.cloud_saves.retain(|key| app.session.is_open(key) && (key != id || app.session.path.is_none()));
+    let lang = crate::i18n::current().code();
+    if let Some((saved, message)) = app.cloud_saves.poll(ctx, "letra", id, lang) {
+        if saved == Some(app.session.cloud_save_revision()) {
+            app.session.dirty = false;
+        }
+        app.status_msg = Some((message, crate::now_ms()));
+    }
+    if app.modal_open() || app.ui.backstage {
+        return;
+    }
+    let Some(name) = app.cloud_saves.shortcut(ctx, id) else { return };
+    let revision = app.session.cloud_save_revision();
+    match write_copy(app, &name) {
+        Ok(data) => app.cloud_saves.save(ctx, "letra", id, revision, data),
+        Err(message) => {
+            app.status_msg = Some((message, crate::now_ms()));
+        }
+    }
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! File tab (Backstage): Home/New, Open, Info, Save As, Print, Export, Close, Preferences, About.
 
 #[cfg(not(target_arch = "wasm32"))]
-mod cloud;
+pub(crate) mod cloud;
 
 use egui::{Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use serde_json::json;

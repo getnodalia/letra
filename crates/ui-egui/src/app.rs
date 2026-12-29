@@ -102,6 +102,8 @@ impl WordApp {
                 alt_modifier_seen,
                 ..UiState::default()
             },
+            #[cfg(not(target_arch = "wasm32"))]
+            cloud_saves: Default::default(),
             services,
             clipboard_published: false,
             printing: Default::default(),
@@ -455,6 +457,8 @@ impl WordApp {
     /// Pane's Tab keys and dropped files are read in the first UI pass
     /// ([`WordApp::handle_ui_input_events`]).
     pub(crate) fn window_input(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::backstage::cloud::tick(self, ctx);
         // The way back when a large interface size has pushed File › Options off screen (#4030).
         // A modal dialog keeps the keys (Customize Keyboard records them), and a command the user
         // bound to the chord runs instead.
