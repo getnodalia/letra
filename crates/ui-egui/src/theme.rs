@@ -742,20 +742,26 @@ pub fn font_definitions_language_arabic(
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     };
+    // Nodalia Arco draws the interface; Inter and Source Sans stay behind it for what it lacks.
+    let [regular, medium, semibold, _] = nodalia_arco::UI;
+    add(&mut fonts, "Arco", regular);
+    add(&mut fonts, "ArcoMedium", medium);
+    add(&mut fonts, "ArcoSemiBold", semibold);
+    add(&mut fonts, "ArcoMono", nodalia_arco::MONO);
     add(&mut fonts, "Inter", include_bytes!("../../../assets/fonts/Inter-Regular.ttf"));
-    add(&mut fonts, "InterMedium", include_bytes!("../../../assets/fonts/Inter-Medium.ttf"));
-    add(&mut fonts, "InterSemiBold", include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf"));
     add(&mut fonts, "SourceSans", include_bytes!("../../../assets/fonts/SourceSans3-Regular.ttf"));
-    add(&mut fonts, "Mono", include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"));
     if let Some(prop) = fonts.families.get_mut(&FontFamily::Proportional) {
         prop.insert(0, "Inter".into());
+        prop.insert(0, "Arco".into());
         prop.push("SourceSans".into());
     }
     if let Some(m) = fonts.families.get_mut(&FontFamily::Monospace) {
-        m.insert(0, "Mono".into());
+        m.insert(0, "ArcoMono".into());
     }
-    fonts.families.insert(FontFamily::Name("medium".into()), vec!["InterMedium".into(), "Inter".into(), "SourceSans".into()]);
-    fonts.families.insert(FontFamily::Name("semibold".into()), vec!["InterSemiBold".into(), "Inter".into(), "SourceSans".into()]);
+    fonts.families.insert(FontFamily::Name("medium".into()), vec!["ArcoMedium".into(), "Inter".into(), "SourceSans".into()]);
+    fonts.families.insert(FontFamily::Name("semibold".into()), vec!["ArcoSemiBold".into(), "Inter".into(), "SourceSans".into()]);
+    // Korean, Arabic and Armenian in Arco's own drawing, right behind it.
+    nodalia_arco::scripts!(egui, fonts);
     let add_cjk = |fonts: &mut FontDefinitions, name: String, data: FontData| {
         fonts.font_data.insert(name.clone(), Arc::new(data));
         for fam in [FontFamily::Proportional, FontFamily::Name("medium".into()), FontFamily::Name("semibold".into())] {
@@ -1289,8 +1295,19 @@ mod tests {
         let defs = super::font_definitions(false, false);
         let prop = &defs.families[&egui::FontFamily::Proportional];
         assert_eq!(
-            prop.iter().take(6).map(String::as_str).collect::<Vec<_>>(),
-            ["Inter", "Ubuntu-Light", "egui-icons", "NotoEmoji-Regular", "emoji-icon-font", "SourceSans"]
+            prop.iter().take(10).map(String::as_str).collect::<Vec<_>>(),
+            [
+                "Arco",
+                "Nodalia-UI-Korean",
+                "Nodalia-UI-Arabic",
+                "Nodalia-UI-Armenian",
+                "Inter",
+                "Ubuntu-Light",
+                "egui-icons",
+                "NotoEmoji-Regular",
+                "emoji-icon-font",
+                "SourceSans"
+            ]
         );
     }
 
