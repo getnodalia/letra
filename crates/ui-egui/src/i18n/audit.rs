@@ -285,6 +285,23 @@ fn math_placeholders_are_exact_math_input_only() {
     assert!(!set.contains("Translate"), "ordinary interface wording is not exempt");
 }
 
+/// File › Home's own words in English: the page the office apps share brings them in every language,
+/// and the pseudo-locale is none of them. Allowed on that page alone;
+/// `the_shared_home_speaks_every_language` checks the real languages.
+fn shared_home_words() -> Vec<&'static str> {
+    let w = nodalia_theme::office_home::words("en");
+    vec![w.recent, w.templates, w.none, w.blank, w.letter, w.report, w.resume_doc]
+}
+
+/// The shared File › Home has its own words for every language Letra speaks, not the English ones.
+#[test]
+fn the_shared_home_speaks_every_language() {
+    use nodalia_theme::office_home::words;
+    for lang in super::Lang::all().filter(|l| !l.code().starts_with("en")) {
+        assert_ne!(words(lang.code()), words("en"), "{}", lang.code());
+    }
+}
+
 /// Fails on interface text drawn without going through the catalog, listed per UI state, and
 /// prints the missing-translation report (`report_catalog_gaps`). `cargo xtask i18n-report` runs it
 /// with `--nocapture`; `cargo xtask test` and `ci` run it that way instead of in the main test run.
@@ -299,7 +316,8 @@ fn untranslated_interface_text() {
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut record = |app: &WordApp, state: &str, drawn: Vec<String>| {
         let exempt = Exempt::new(app, &math_placeholders);
-        for t in drawn.into_iter().filter(|t| english_words(t) && !exempt.allows(app, t)) {
+        let shared = if state == "File › home" { shared_home_words() } else { Vec::new() };
+        for t in drawn.into_iter().filter(|t| english_words(t) && !exempt.allows(app, t) && !shared.contains(&t.as_str())) {
             found.entry(t).or_default().push(state.to_string());
         }
     };
