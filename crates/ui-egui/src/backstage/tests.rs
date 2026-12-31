@@ -1,7 +1,7 @@
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::{HOME_TEMPLATES, matching_templates, templates};
+use super::{matching_templates, templates};
 use crate::{Services, WordApp};
 
 /// Every icon of the side menu is one glyph in the row's ink, as in Celdas and Lámina: Open, Save
@@ -561,7 +561,7 @@ fn recent_rows_can_be_removed_one_by_one_or_all_at_once() {
     use egui::accesskit::Role;
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
     a.ui.recent = vec!["/tmp/alpha.docx".into(), "/tmp/beta.docx".into()];
-    a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+    a.run("ui.backstage", json!({"value": true, "page": "open"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -593,8 +593,8 @@ fn recent_rows_can_be_removed_one_by_one_or_all_at_once() {
     assert!(row(&h, "beta.docx").is_none(), "and Clear all goes with it");
 }
 
-/// Home and New are different pages (#141): Home has the short template row, the link to New
-/// and Recent; New has every template and no Recent list.
+/// Home and New are different pages (#141): Home has a few templates, the link to New and Recent;
+/// New has every template and no Recent list.
 #[test]
 fn home_and_new_show_different_sections() {
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
@@ -610,11 +610,11 @@ fn home_and_new_show_different_sections() {
     h.run_steps(4);
     assert!(h.query_by_label("Recent").is_some(), "Home lists recent documents");
     assert!(h.query_by_label("Letter").is_some(), "Home shows the first templates");
-    assert!(h.query_by_label("Report").is_none(), "Home shows only a short row of templates");
-    h.get_by_label("More templates →").click();
+    assert!(h.query_by_label("Essay").is_none(), "Home shows only a few templates");
+    h.get_by_role_and_label(egui::accesskit::Role::Link, "Templates").click();
     h.run_steps(4);
     assert_eq!(h.state().ui.backstage_page, "new", "the link opens New");
-    assert!(h.query_by_label("Report").is_some(), "New shows every template");
+    assert!(h.query_by_label("Essay").is_some(), "New shows every template");
     assert!(h.query_by_label("Recent").is_none(), "New has no Recent list");
 }
 
@@ -624,13 +624,19 @@ fn home_and_new_show_different_sections() {
 fn templates_and_recent_documents_are_named_buttons() {
     use egui::accesskit::Role;
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
-    let dir = std::env::temp_dir().join("letra-3176-missing");
-    let path = |folder: &str, file: &str| dir.join(folder).join(file).to_string_lossy().into_owned();
+    let dir = std::env::temp_dir().join(format!("letra-3176-{}", std::process::id()));
+    let path = |folder: &str, file: &str| {
+        let folder = dir.join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(file);
+        std::fs::write(&file, b"").unwrap();
+        file.to_string_lossy().into_owned()
+    };
     let (spring, autumn) = (path("spring", "Report.docx"), path("autumn", "Report.docx"));
-    a.ui.recent = vec![path("notes", "Quarterly notes.docx"), spring.clone(), autumn.clone()];
+    a.ui.recent = vec![path("notes", "Large one.docx"), path("notes", "Quarterly notes.docx"), spring.clone(), autumn.clone()];
     a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
     let mut h = a11y_harness(a);
-    for (label, _) in templates().into_iter().take(HOME_TEMPLATES) {
+    for label in ["Blank document", "Letter", "Report", "Résumé"] {
         assert!(h.query_by_role_and_label(Role::Button, label).is_some(), "{label} is a named button");
     }
     assert!(h.query_by_role_and_label(Role::Button, "Quarterly notes.docx").is_some(), "a recent document is a named button");
@@ -642,6 +648,48 @@ fn templates_and_recent_documents_are_named_buttons() {
     h.run_steps(4);
     assert!(!h.state().ui.backstage, "the Letter button opens the template");
     assert!(!h.state().session.doc.plain_text(letra_doc::StoryRef::Body).is_empty(), "with the template's text");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Home's large document: the newest one still there. Continue opens it; Open a copy starts an
+/// unsaved document with its text and leaves the file alone.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn home_continues_the_last_document_or_opens_a_copy() {
+    use egui::accesskit::Role;
+    let dir = std::env::temp_dir().join(format!("letra-home-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let last = dir.join("Minutes.docx");
+    letra_engine::io::save_path(&last, &letra_doc::Document::from_text("What was agreed")).unwrap();
+    let bytes = std::fs::read(&last).unwrap();
+    let gone = dir.join("Gone.docx").to_string_lossy().into_owned();
+    for (button, saved) in [("Continue", true), ("Open a copy", false)] {
+        let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
+        a.ui.recent = vec![gone.clone(), last.to_string_lossy().into_owned()];
+        a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+        let mut h = a11y_harness(a);
+        // A missing file is known only once the disk has been asked, on a thread.
+        for _ in 0..200 {
+            h.run_steps(1);
+            if h.query_by_role_and_label(Role::Button, "Gone.docx").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // The one that is gone can't be opened, and the page says so instead of closing.
+        h.get_by_role_and_label(Role::Button, "Gone.docx").click();
+        h.run_steps(4);
+        assert!(h.state().ui.backstage, "File stays open");
+        assert!(h.query_all_by_label_contains("Gone.docx").count() > 1, "its row, and what the page says about it");
+        h.get_by_role_and_label(Role::Button, button).click();
+        h.run_steps(4);
+        assert!(!h.state().ui.backstage, "{button} leaves File");
+        assert_eq!(h.state().session.doc.plain_text(letra_doc::StoryRef::Body).trim(), "What was agreed");
+        assert_eq!(h.state().session.path.as_deref(), saved.then_some(last.as_path()), "{button}");
+        assert_eq!(h.state().session.dirty, !saved, "{button}");
+    }
+    assert_eq!(std::fs::read(&last).unwrap(), bytes, "the file is as it was");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Clicking the back arrow closes the File page and gives the keyboard back to the page,
@@ -1194,7 +1242,7 @@ fn backstage_save_as_sidebar_opens_save_as_page() {
 fn file_page_wheel_at(x: f32) -> (f32, f32, egui::Rect) {
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
     a.ui.recent = (0..12).map(|i| format!("/docs/doc{i}.docx")).collect();
-    a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+    a.run("ui.backstage", json!({"value": true, "page": "open"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 500.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -1382,14 +1430,13 @@ fn collect_shapes(shape: &egui::Shape, rects: &mut Vec<egui::Rect>, texts: &mut 
 /// The gap between a template's thumbnail and its caption.
 const TILE_GAP: f32 = 6.0;
 
-/// #6151: in an RTL interface (Arabic), template titles on the Start/Home page
-/// and New page are right-aligned to their preview thumbnails rather than left-aligned.
+/// #6151: in an RTL interface (Arabic), template titles on the New page are right-aligned to their preview thumbnails rather than left-aligned.
 #[test]
 fn rtl_template_titles_are_right_aligned() {
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
     a.ui.language = "ar".into();
     a.ui.backstage = true;
-    a.ui.backstage_page = "home".into();
+    a.ui.backstage_page = "new".into();
     // A fixture right-to-left language, so the test does not need the embedded translations.
     let ar = crate::i18n::fixture_lang("ar", "\tHome\tHome\n");
     let ctx = egui::Context::default();
