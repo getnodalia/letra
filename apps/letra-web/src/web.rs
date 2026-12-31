@@ -9,8 +9,10 @@ use letra_ui_egui::async_saves::{AsyncSaves, SaveOutcome};
 use letra_ui_egui::{Inbox, Services, WordApp};
 use wasm_bindgen::JsCast as _;
 
-const DOC_EXTS: &[&str] =
-    &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "htm", "mht", "mhtml", "tex", "json", "xml"];
+const DOC_EXTS: &[&str] = &[
+    "docx", "let", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "htm", "mht", "mhtml", "tex", "json",
+    "xml",
+];
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "wmf", "emf"];
 const RECIPIENT_EXTS: &[&str] = letra_engine::cmd::mailings::RECIPIENT_EXTENSIONS;
 mod font_store;
@@ -664,7 +666,7 @@ fn mime_for(name: &str) -> &'static str {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("pdf") => "application/pdf",
-        Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Some("docx" | "let") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         Some("odt") => "application/vnd.oasis.opendocument.text",
         Some("ott") => "application/vnd.oasis.opendocument.text-template",
         Some("fodt") => "application/vnd.oasis.opendocument.text-flat-xml",

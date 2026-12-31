@@ -1,3 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- Letra's own document extension: the same package as .docx. -->
+  <mime-type type="application/x-letra">
+    <comment>Letra document</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.let"/>
+    <icon name="dev.danielmiguelt.Letra"/>
+  </mime-type>
 </mime-info>

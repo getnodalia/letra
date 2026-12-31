@@ -6,7 +6,7 @@ use letra_doc::Document;
 /// start on `page`.
 pub fn open(ext: &str, bytes: &[u8], page: &letra_doc::SectionProps) -> Option<Result<Document, String>> {
     match ext {
-        "docx" | "docm" | "dotx" | "dotm" => Some(crate::io::read_docx(bytes, None).map_err(|e| e.to_string())),
+        "docx" | "let" | "docm" | "dotx" | "dotm" => Some(crate::io::read_docx(bytes, None).map_err(|e| e.to_string())),
         "doc" | "dot" => Some(letra_docbin::read(bytes).map_err(|e| e.to_string())),
         // Word XML Document (Flat OPC) or Word 2003 XML, told apart by the root element.
         "xml" => Some(letra_docx::read_xml(bytes).map_err(|e| e.to_string())),
@@ -81,7 +81,7 @@ pub(crate) fn draw_charts(doc: &mut Document, odf: bool) {
 /// Save to a format other than plain text / JSON.
 pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Option<Result<Vec<u8>, String>> {
     // .docx/.docm/.dotx/.dotm: the extension picks the package flavour Word expects.
-    if let Some(flavor) = letra_docx::Flavor::from_ext(ext) {
+    if let Some(flavor) = crate::io::package_flavor(ext) {
         return Some(letra_docx::write_as(doc, flavor).map_err(|e| e.to_string()));
     }
     match ext {

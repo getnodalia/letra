@@ -13,23 +13,32 @@ use crate::model::{FBlock, ListCounter, from_doc};
 #[cfg(test)]
 mod legacy_oracle_tests;
 
-// Detection is shared with the other Nodalia apps. Letra's `cp1252` and encoding_rs agree on
-// every byte (pinned by `legacy_oracle_tests`), so a Windows-1252 guess needs no local mapping.
-pub use nodalia_mime::detect::{decode, is_text, legacy};
+pub use nodalia_mime::detect::{decode, decode_as, is_text, legacy};
 
-/// Decode bytes in a named encoding (a WHATWG label such as `gbk`, `gb18030`, `big5`,
-/// `shift_jis`, `euc-kr`, `utf-16le`, `windows-1251`); `None` when the label isn't known.
-pub fn decode_as(b: &[u8], label: &str) -> Option<String> {
-    let enc = encoding_rs::Encoding::for_label(label.trim().as_bytes())?;
-    Some(enc.decode(b).0.into_owned())
+// Keep the decoded allocation for LF and single-line text. For CR or CRLF,
+// normalize line breaks and discard controls in one pass over the original.
+fn clean_lines(mut text: String) -> String {
+    let keep = |c: char| !c.is_control() || matches!(c, '\n' | '\t' | '\x0c');
+    if !text.contains('\r') {
+        text.retain(keep);
+        return text;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' {
+            chars.next_if_eq(&'\n');
+            out.push('\n');
+        } else if keep(c) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// A document with one paragraph per line.
 pub fn import(bytes: &[u8]) -> Document {
-    let text = decode(bytes);
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let clean: String = text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t' | '\u{000C}')).collect();
-    Document::from_text(&clean)
+    Document::from_text(&clean_lines(decode(bytes)))
 }
 
 /// [`import`] onto `page`: plain text gives no page size (#1381).

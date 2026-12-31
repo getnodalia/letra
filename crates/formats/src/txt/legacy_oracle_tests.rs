@@ -208,3 +208,49 @@ fn random_buffers_never_panic_and_match() {
         assert_same(&b);
     }
 }
+
+#[test]
+fn named_pages_match_all_bytes_and_unicode_overrides() {
+    for label in [
+        "windows-874",
+        "windows-1250",
+        "windows-1251",
+        "windows-1252",
+        "windows-1253",
+        "windows-1254",
+        "windows-1255",
+        "windows-1256",
+        "windows-1257",
+        "windows-1258",
+        "macintosh",
+        "IBM866",
+        " UTF-8 ",
+        "utf-16le",
+        "uTf-16be",
+        "latin1",
+        "gb18030",
+        "big5",
+        "shift_jis",
+        "euc-kr",
+    ] {
+        let enc = encoding_rs::Encoding::for_label(label.trim().as_bytes()).unwrap();
+        let check = |bytes: &[u8]| assert_eq!(super::decode_as(bytes, label).as_deref(), Some(enc.decode(bytes).0.as_ref()), "{label} {bytes:?}");
+        for byte in 0..=255 {
+            check(&[byte]);
+        }
+        check(&(0..=255).collect::<Vec<_>>());
+        for body in [b"\xEF\xBB\xBF\xEF\xBB\xBFZ".as_slice(), b"\xFE\xFF\xD8\0\0A!", b"\xFF\xFEa\0", b"\xFF\xFE\0\xD8"] {
+            check(body);
+        }
+    }
+    assert!(super::decode_as(b"\xEF\xBB\xBFhello", "unknown-encoding").is_none());
+}
+
+#[test]
+fn line_normalization_keeps_tabs_page_breaks_and_unicode() {
+    for input in ["", "café\n\t¡Hola!\x0c\u{85}", "東京\r\n\r\r\n🧭\r\0\n", "a\x01b\r\u{80}c"] {
+        let old = input.replace("\r\n", "\n").replace('\r', "\n");
+        let expected: String = old.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t' | '\x0c')).collect();
+        assert_eq!(super::clean_lines(input.into()), expected);
+    }
+}

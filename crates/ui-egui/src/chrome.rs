@@ -36,8 +36,8 @@ fn qat_button(ui: &mut Ui, app: &mut WordApp, icon: &str, tip: &str, id: &str, e
     if resp.hovered() && enabled {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
-    let c = if enabled { t.text_dim } else { t.text_disabled };
-    icons::paint_plain(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c);
+    let (ink, accent) = if enabled { (t.text, t.accent) } else { (t.text_disabled, t.text_disabled) };
+    icons::paint_system(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, ink, accent);
     let sc = crate::widgets::shortcut_text(app, id);
     let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
@@ -57,7 +57,7 @@ fn home_button(ui: &mut Ui, app: &mut WordApp) {
     if resp.hovered() || on {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
-    icons::paint_plain(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "homeFolder", t.text_dim);
+    icons::paint_system(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "homeFolder", t.text, t.accent);
     let resp = resp.on_hover_text(tl!("Home"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Home")));
     if resp.clicked() {
@@ -115,7 +115,7 @@ fn quick_access(ui: &mut Ui, app: &mut WordApp) {
     if resp.hovered() {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
-    icons::paint_plain(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "more", t.text_dim);
+    icons::paint_system(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "more", t.text, t.accent);
     let resp = resp.on_hover_text(tl!("Customize Quick Access Toolbar"));
     crate::rtl::menu(&resp).show(|ui| {
         ui.set_min_width(220.0);
@@ -994,7 +994,13 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             .show_value(false)
                             .width(110.0)
                             .height(18.0);
-                        let response = ui.add(slider);
+                        // The status bar is monochrome, so the slider's bar is an ink here, not the accent.
+                        let response = ui
+                            .scope(|ui| {
+                                ui.visuals_mut().selection.stroke.color = t.text_dim;
+                                ui.add(slider)
+                            })
+                            .inner;
                         response.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::Slider, ui.is_enabled(), if reading { tl!("Text Size") } else { tl!("Zoom") })
                         });
@@ -1015,16 +1021,11 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                         ] {
                             let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
                             if on {
-                                ui.painter().rect_filled(r, 3.0, t.checked);
+                                ui.painter().rect_filled(r, 3.0, t.pressed);
                             } else if resp.hovered() {
                                 ui.painter().rect_filled(r, 3.0, t.hover);
                             }
-                            icons::paint_plain(
-                                ui.painter(),
-                                Rect::from_center_size(r.center(), vec2(17.0, 17.0)),
-                                icon,
-                                if on { t.text } else { t.text_dim },
-                            );
+                            icons::paint_mono(ui.painter(), Rect::from_center_size(r.center(), vec2(17.0, 17.0)), icon, t.text);
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
                             if resp.on_hover_text(name).clicked() {
                                 let _ = app.run(id, json!({}));
@@ -1041,7 +1042,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             ui.painter().rect_filled(r, 3.0, t.hover);
                         }
                         let icon_at = pos2(crate::rtl::lead_left(rtl, r, 2.0, 16.0), r.min.y + 2.0);
-                        icons::paint_plain(ui.painter(), Rect::from_min_size(icon_at, vec2(16.0, 16.0)), "focus", t.text_dim);
+                        icons::paint_mono(ui.painter(), Rect::from_min_size(icon_at, vec2(16.0, 16.0)), "focus", t.text);
                         let ffont = TypeRung::Caption.regular();
                         let ftrack = TypeRung::Caption.tracking();
                         paint_text(
@@ -1092,7 +1093,7 @@ fn small_icon(ui: &mut Ui, icon: &str, tip: &str) -> bool {
     if resp.hovered() {
         ui.painter().rect_filled(r, 3.0, t.hover);
     }
-    icons::paint_plain(ui.painter(), r.shrink(1.0), icon, t.text_dim);
+    icons::paint_mono(ui.painter(), r.shrink(1.0), icon, t.text);
     resp.on_hover_text(tip).clicked()
 }
 

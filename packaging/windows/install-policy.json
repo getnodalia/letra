@@ -84,6 +84,24 @@
     ],
     [
       "-1",
+      "Software\\Classes\\.let\\OpenWithProgids",
+      "Letra.Document",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\letra.exe\\SupportedTypes",
+      ".let",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Letra\\Capabilities\\FileAssociations",
+      ".let",
+      "Letra.Document"
+    ],
+    [
+      "-1",
       "Software\\Classes\\Letra.DocumentMacroEnabled\\shell\\open\\command",
       "",
       "\"[#LetraExe]\" \"%1\""

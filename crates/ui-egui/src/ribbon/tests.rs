@@ -1157,6 +1157,14 @@ fn shape_and_chart_formats_leave_out_of_range_sizes_alone() {
 
 fn table_design_harness(language: &str, theme: egui::Theme) -> egui_kittest::Harness<'static, WordApp> {
     let mut app = WordApp::new(Session::new(letra_doc::Document::new()), crate::Services::default());
+    // Do not let an asynchronous keychain lookup repaint the palette during a click.
+    // The local provider needs no key and this fixture never sends a request.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use nodalia_assistant::{Assistant, Provider, Settings};
+        let settings = Settings { provider: Provider::Ollama, ..Settings::default() };
+        app.assistant = Some(Assistant::with_settings(settings, std::sync::Arc::new(|| {})));
+    }
     app.run("insert.table", json!({"rows": 2, "cols": 2})).unwrap();
     app.run("ui.language", json!({"value": language})).unwrap();
     app.run("ui.theme", json!({"value": if theme == egui::Theme::Dark { "dark" } else { "light" }})).unwrap();

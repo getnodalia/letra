@@ -5,9 +5,13 @@ use letra_doc::Document;
 #[cfg(not(target_arch = "wasm32"))]
 mod safe_save;
 
+/// Letra's own extension: the same package as `.docx`.
+pub const LETRA_EXT: &str = "let";
+
 /// Formats Letra opens.
 pub const OPEN_EXTS: &[&str] = &[
     "docx",
+    "let",
     "docm",
     "dotx",
     "dotm",
@@ -33,7 +37,7 @@ pub const OPEN_EXTS: &[&str] = &[
 ];
 /// Formats Letra saves (Save As).
 pub const SAVE_EXTS: &[&str] =
-    &["docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "rtf", "odt", "ott", "fodt", "tex", "png", "json", "xml"];
+    &["docx", "let", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "rtf", "odt", "ott", "fodt", "tex", "png", "json", "xml"];
 
 /// Magic number for ZIP package signatures (used by .docx/.docm/.dotx/.dotm).
 const ZIP_SIG: &[u8] = b"PK\x03\x04";
@@ -47,9 +51,14 @@ fn ext_of(name: &str) -> String {
     file.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
 }
 
+/// The Word package flavour written under `ext`; `.let` is a `.docx` package.
+pub(crate) fn package_flavor(ext: &str) -> Option<letra_docx::Flavor> {
+    letra_docx::Flavor::from_ext(if ext.eq_ignore_ascii_case(LETRA_EXT) { "docx" } else { ext })
+}
+
 /// Is `ext` one of Word's package formats (.docx/.docm/.dotx/.dotm), which save without loss?
 pub fn is_word_package(ext: &str) -> bool {
-    letra_docx::Flavor::from_ext(ext).is_some()
+    package_flavor(ext).is_some()
 }
 
 /// How a copy in another format is written.
@@ -223,7 +232,7 @@ fn load_embedded_fonts(doc: &Document) {
 
 fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &letra_doc::SectionProps) -> Result<(Document, bool), String> {
     let ext = ext_of(name);
-    if matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot") && letra_docx::is_encrypted(bytes) {
+    if matches!(ext.as_str(), "docx" | "let" | "docm" | "dotx" | "dotm" | "doc" | "dot") && letra_docx::is_encrypted(bytes) {
         let mut doc = read_docx(bytes, password).map_err(|e| e.to_string())?;
         opened(&mut doc);
         return Ok((doc, true));
@@ -338,7 +347,7 @@ pub(crate) fn fit_pictures(doc: &mut Document) {
 /// each by what it holds, so they go through [`open_by_content`] instead of failing.
 fn signature_contradicts(ext: &str, bytes: &[u8]) -> bool {
     let expected = match ext {
-        "docx" | "docm" | "dotx" | "dotm" => "zip",
+        "docx" | "let" | "docm" | "dotx" | "dotm" => "zip",
         "doc" | "dot" => "ole",
         "rtf" => "rtf",
         _ => return false,
@@ -416,10 +425,10 @@ fn open_by_content(name: &str, ext: &str, bytes: &[u8], password: Option<&str>, 
         (letra_formats::rtf::import(bytes)?, false)
     } else if is_word_xml(bytes) {
         (letra_docx::read_xml(bytes).map_err(|e| format!("{name}: {e}"))?, false)
-    } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && looks_like_web_page(bytes) {
+    } else if matches!(ext, "doc" | "dot" | "docx" | "let" | "docm" | "dotx" | "dotm" | "rtf") && looks_like_web_page(bytes) {
         let opened = crate::io_ext::open("html", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web pages")));
         (opened?, false)
-    } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && letra_formats::mht::is_mht(bytes) {
+    } else if matches!(ext, "doc" | "dot" | "docx" | "let" | "docm" | "dotx" | "dotm" | "rtf") && letra_formats::mht::is_mht(bytes) {
         let opened = crate::io_ext::open("mht", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web archives")));
         (opened?, false)
     } else if letra_formats::txt::is_text(bytes) {

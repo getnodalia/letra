@@ -9,15 +9,14 @@ description = "Letra egui front end (Word-style ribbon UI); swappable: nothing b
 workspace = true
 
 [dependencies]
-nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "48b31a2c56e357e1d02616ac48fe7f03220eba20", features = ["color-emoji"] }
-nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad" }
+nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "412a4fa0e166ec5843ba6711e8dac83e9c3c5089" }
 # Interface translations: lookup, fallback, plurals and system-locale matching over the nodalia-i18n
 # catalogs that `build.rs` embeds from `NODALIA_I18N_DIR` (getnodalia/foundation (vendor/nodalia-i18n), pinned in
-# `nodalia-i18n.rev`). Same nodalia-libs rev as nodalia-ui; it brings lazy per-locale parsing
-# (#247), ICU4X plural rules and bidi isolates around inserted values.
-nodalia-i18n = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad" }
+# `nodalia-i18n.rev`). The shared UI re-exports the same Foundation types.
+nodalia-i18n = { git = "https://github.com/getnodalia/foundation", rev = "98a42a44e8260daa522c950fb3f2a79a62761b12", version = "=1.0.0" }
 nodalia-app-icon = { workspace = true }
 nodalia-theme = { workspace = true }
+nodalia-arco = { workspace = true }
 nodalia-caption.workspace = true
 # One native window per open document: the window list, the Window menu and the egui viewports.
 nodalia-window = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", features = ["egui"] }
@@ -44,7 +43,7 @@ sys-locale = { version = "0.3", features = ["js"] }
 # `desktop_theme.rs`). Already in the tree, with these features, through egui's own accessibility
 # bus; pinned to one version so nothing is built twice.
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "=5.19.0"
+zbus = "=5.19.2"
 
 # Comment times in the user's own time zone (`local_time.rs`); the web app asks the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
