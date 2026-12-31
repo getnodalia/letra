@@ -8,18 +8,18 @@ use nodalia_theme::{office, office_file as file, office_home};
 use crate::theme::{self, Gap, Tokens, island, medium, regular, semibold};
 use crate::{WordApp, icons};
 
-/// The side menu: page id, label and icon (#1714).
+/// The side menu: page id, label and suite icon, the same ones as Celdas and Lámina (#1714).
 const PAGES: [(&str, &str, &str); 10] = [
-    ("home", "Home", "homeFolder"),
-    ("new", "New", "blankPage"),
+    ("home", "Home", "home"),
+    ("new", "New", "new"),
     ("open", "Open", "open"),
     ("info", "Info", "info"),
-    ("recover", "Recover", "recover"),
+    ("recover", "Recover", "history"),
     ("save", "Save", "save"),
-    ("saveAs", "Save As", "saveAs"),
+    ("saveAs", "Save As", "save-as"),
     ("print", "Print", "print"),
     ("export", "Export", "export"),
-    ("close", "Close", "close"),
+    ("close", "Close", "close-file"),
 ];
 
 /// The Backstage pages' keytips, as Word's (#4960): Alt, F, then a letter. V is Word's older
@@ -50,7 +50,7 @@ fn keytip_letter(page: &str) -> Option<&'static str> {
 
 /// The menu's bottom group: Preferences and About, held at the foot of the island as in every
 /// Nodalia office app.
-const BOTTOM: [(&str, &str, &str); 2] = [("options", "Preferences", "options"), ("about", "About", "help")];
+const BOTTOM: [(&str, &str, &str); 2] = [("options", "Preferences", "settings"), ("about", "About", "help")];
 
 /// Where the menu draws a separator: after Open (making a document) and before the pages that
 /// act on the open one.
@@ -193,7 +193,7 @@ fn nav_row(ui: &mut Ui, icon: &str, label: &str, row: Row) -> egui::Response {
         t.text
     };
     let glyph = Rect::from_center_size(pos2(crate::rtl::lead_x(rtl, r, 22.0), r.center().y), vec2(18.0, 18.0));
-    icons::paint_glyph(ui.painter(), glyph, icon, ink);
+    office::nav_icon(ui.painter(), &look(ui), glyph, icon, ink, row.enabled);
     let font = if row.selected { semibold(14.0) } else { regular(14.0) };
     ui.painter().text(pos2(crate::rtl::lead_x(rtl, r, 42.0), r.center().y), crate::rtl::lead_center(rtl), label, font, ink);
     if let Some(letter) = row.keytip {

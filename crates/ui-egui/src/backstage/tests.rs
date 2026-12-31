@@ -4,14 +4,14 @@ use serde_json::json;
 use super::matching_templates;
 use crate::{Services, WordApp};
 
-/// Every icon of the side menu is one glyph in the row's ink, as in Celdas and Lámina: Open, Save
-/// and Export are not the ribbon's coloured drawings.
+/// Every row of the side menu is drawn with the suite's solid icon, in the row's ink with one piece
+/// in the accent, as in Celdas and Lámina.
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
-fn the_side_menu_icons_are_all_one_ink() {
-    use egui::{Rect, pos2, vec2};
+fn the_side_menu_icons_are_the_suite_drawings() {
+    use egui::{Color32, Rect, pos2, vec2};
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hi")), Services::default());
-    a.run("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1280.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -22,48 +22,30 @@ fn the_side_menu_icons_are_all_one_ink() {
     );
     h.run_steps(3);
     let ink = crate::theme::Tokens::get(&h.ctx).text;
+    let accent = nodalia_theme::for_egui::color(crate::theme::palette(nodalia_theme::Mode::Light).accent_default);
     let out = h.ctx.tessellate(h.output().shapes.clone(), h.ctx.pixels_per_point());
-    for label in ["Open", "Save", "Save As", "Print", "Export", "Close"] {
+    for (id, label, _) in super::PAGES.into_iter().chain(super::BOTTOM).filter(|(id, ..)| *id != "home") {
         let row = h.get_all_by_label(label).map(|n| n.rect()).find(|r| r.width() > 150.0).expect(label);
         let icon = Rect::from_center_size(pos2(row.left() + 22.0, row.center().y), vec2(19.0, 19.0));
-        let mut seen = 0;
-        for p in &out {
-            let egui::epaint::Primitive::Mesh(mesh) = &p.primitive else { continue };
-            for v in mesh.vertices.iter().filter(|v| icon.contains(v.pos) && v.color.a() > 0) {
-                seen += 1;
-                let faded = |c: u8| (u32::from(c) * u32::from(v.color.a()) / 255) as i32;
-                let off = [(v.color.r(), ink.r()), (v.color.g(), ink.g()), (v.color.b(), ink.b())];
-                assert!(off.iter().all(|(got, want)| (i32::from(*got) - faded(*want)).abs() <= 3), "{label}: {:?} is not {ink:?}", v.color);
-            }
-        }
-        assert!(seen > 0, "{label} has an icon");
+        let drawn = |want: Color32| {
+            out.iter().any(|p| match &p.primitive {
+                egui::epaint::Primitive::Mesh(m) => m.vertices.iter().any(|v| icon.contains(v.pos) && v.color == want),
+                egui::epaint::Primitive::Callback(_) => false,
+            })
+        };
+        assert!(drawn(ink), "{id}: no piece in the ink");
+        assert!(drawn(accent), "{id}: no piece in the accent");
     }
 }
 
-/// #1714: every side-menu item has its own icon, a drawn one (an unknown name would fall back
-/// to a tile with its first letter, the only icon here that draws text).
+/// #1714: every side-menu item has its own icon, a drawing of the suite set (an unknown name would
+/// draw nothing).
 #[test]
-fn every_side_menu_item_has_a_drawn_icon() {
-    let ctx = egui::Context::default();
+fn every_side_menu_item_has_its_own_suite_icon() {
     let mut names = std::collections::HashSet::new();
-    for (id, _, icon) in super::PAGES {
+    for (id, _, icon) in super::PAGES.into_iter().chain(super::BOTTOM) {
         assert!(names.insert(icon), "{id}: {icon} is used twice");
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let r = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(18.0, 18.0));
-            crate::icons::paint(ui.painter(), r, icon, egui::Color32::WHITE, egui::Color32::WHITE);
-        });
-        // The frame's font textures aren't uploaded anywhere here (cleared before any assert,
-        // so a failure doesn't panic again while the frame is dropped).
-        out.textures_delta.clear();
-        fn has_text(s: &egui::Shape) -> bool {
-            match s {
-                egui::Shape::Text(_) => true,
-                egui::Shape::Vec(v) => v.iter().any(has_text),
-                _ => false,
-            }
-        }
-        assert!(!out.shapes.is_empty(), "{id}: {icon} draws nothing");
-        assert!(!out.shapes.iter().any(|s| has_text(&s.shape)), "{id}: {icon} is not a drawn icon");
+        assert!(nodalia_theme::icons::suite::get(icon).is_some(), "{id}: {icon} is not a suite icon");
     }
 }
 
