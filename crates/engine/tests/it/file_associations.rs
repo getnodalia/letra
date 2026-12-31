@@ -11,6 +11,7 @@ use letra_engine::io::{OPEN_EXTS, open_bytes, save_bytes};
 /// the desktop entry declares for it. Plain text is an "Open with" candidate on Windows only: the
 /// Linux entry leaves `text/plain` to the desktop's text editor.
 const ASSOCIATED: &[(&str, &str)] = &[
+    ("let", "application/x-letra"),
     ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     ("docm", "application/vnd.ms-word.document.macroEnabled.12"),
     ("dotx", "application/vnd.openxmlformats-officedocument.wordprocessingml.template"),

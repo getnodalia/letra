@@ -88,6 +88,11 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\letra.exe\SupportedTypes" Name=".docx" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Letra\Capabilities\FileAssociations" Name=".docx" Value="Letra.Document" Type="string" />
 
+        <!-- .let: Letra's own extension, the same package as .docx. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\.let\OpenWithProgids" Name="Letra.Document" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\letra.exe\SupportedTypes" Name=".let" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Letra\Capabilities\FileAssociations" Name=".let" Value="Letra.Document" Type="string" />
+
         <ProgId Id="Letra.DocumentMacroEnabled" Description="Word Macro-Enabled Document" Icon="LetraExe" IconIndex="0" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Letra.DocumentMacroEnabled\shell\open\command" Value="&quot;[#LetraExe]&quot; &quot;%1&quot;" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\.docm\OpenWithProgids" Name="Letra.DocumentMacroEnabled" Value="" Type="string" />
