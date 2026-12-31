@@ -337,6 +337,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// File › Home's Open a copy: the file's contents in an untitled document that is not based on
+    /// it, and keeps the template the file had.
+    #[test]
+    fn a_copy_of_a_file_is_untitled_and_not_attached_to_it() {
+        let d = scratch("copy");
+        let path = d.join("Report.docx");
+        let mut doc = letra_doc::Document::from_text("Report text");
+        doc.settings.attached_template = Some("House.dotx".into());
+        crate::io::save_path(&path, &doc).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let mut s = Session::new(letra_doc::Document::new());
+        s.run("file.newFromTemplate", &json!({"path": path.to_string_lossy(), "attach": false})).unwrap();
+        assert_eq!(s.path, None);
+        assert!(s.dirty);
+        assert_eq!(s.doc.settings.attached_template.as_deref(), Some("House.dotx"));
+        assert!(s.doc.plain_text(letra_doc::StoryRef::Body).contains("Report text"));
+        assert_eq!(s.run("file.save", &json!({})).unwrap()["saved"], json!(false), "Save As asks where");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// #3433: a template the platform hands the app takes an untouched blank document's place
     /// (`replaceBlank`), as a file `file.open` opens does; otherwise, and without the flag, the
     /// new document opens beside the others, as File › New's does. Either way the template on

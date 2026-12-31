@@ -1,17 +1,17 @@
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::{HOME_TEMPLATES, matching_templates, templates};
+use super::matching_templates;
 use crate::{Services, WordApp};
 
-/// Every icon of the side menu is one glyph in the row's ink, as in Celdas and Lámina: Open, Save
-/// and Export are not the ribbon's coloured drawings.
+/// Every row of the side menu is drawn with the suite's solid icon, in the row's ink with one piece
+/// in the accent, as in Celdas and Lámina.
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
-fn the_side_menu_icons_are_all_one_ink() {
-    use egui::{Rect, pos2, vec2};
+fn the_side_menu_icons_are_the_suite_drawings() {
+    use egui::{Color32, Rect, pos2, vec2};
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::from_text("Hi")), Services::default());
-    a.run("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1280.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -22,48 +22,30 @@ fn the_side_menu_icons_are_all_one_ink() {
     );
     h.run_steps(3);
     let ink = crate::theme::Tokens::get(&h.ctx).text;
+    let accent = nodalia_theme::for_egui::color(crate::theme::palette(nodalia_theme::Mode::Light).accent_default);
     let out = h.ctx.tessellate(h.output().shapes.clone(), h.ctx.pixels_per_point());
-    for label in ["Open", "Save", "Save As", "Print", "Export", "Close"] {
+    for (id, label, _) in super::PAGES.into_iter().chain(super::BOTTOM).filter(|(id, ..)| *id != "home") {
         let row = h.get_all_by_label(label).map(|n| n.rect()).find(|r| r.width() > 150.0).expect(label);
         let icon = Rect::from_center_size(pos2(row.left() + 22.0, row.center().y), vec2(19.0, 19.0));
-        let mut seen = 0;
-        for p in &out {
-            let egui::epaint::Primitive::Mesh(mesh) = &p.primitive else { continue };
-            for v in mesh.vertices.iter().filter(|v| icon.contains(v.pos) && v.color.a() > 0) {
-                seen += 1;
-                let faded = |c: u8| (u32::from(c) * u32::from(v.color.a()) / 255) as i32;
-                let off = [(v.color.r(), ink.r()), (v.color.g(), ink.g()), (v.color.b(), ink.b())];
-                assert!(off.iter().all(|(got, want)| (i32::from(*got) - faded(*want)).abs() <= 3), "{label}: {:?} is not {ink:?}", v.color);
-            }
-        }
-        assert!(seen > 0, "{label} has an icon");
+        let drawn = |want: Color32| {
+            out.iter().any(|p| match &p.primitive {
+                egui::epaint::Primitive::Mesh(m) => m.vertices.iter().any(|v| icon.contains(v.pos) && v.color == want),
+                egui::epaint::Primitive::Callback(_) => false,
+            })
+        };
+        assert!(drawn(ink), "{id}: no piece in the ink");
+        assert!(drawn(accent), "{id}: no piece in the accent");
     }
 }
 
-/// #1714: every side-menu item has its own icon, a drawn one (an unknown name would fall back
-/// to a tile with its first letter, the only icon here that draws text).
+/// #1714: every side-menu item has its own icon, a drawing of the suite set (an unknown name would
+/// draw nothing).
 #[test]
-fn every_side_menu_item_has_a_drawn_icon() {
-    let ctx = egui::Context::default();
+fn every_side_menu_item_has_its_own_suite_icon() {
     let mut names = std::collections::HashSet::new();
-    for (id, _, icon) in super::PAGES {
+    for (id, _, icon) in super::PAGES.into_iter().chain(super::BOTTOM) {
         assert!(names.insert(icon), "{id}: {icon} is used twice");
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let r = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(18.0, 18.0));
-            crate::icons::paint(ui.painter(), r, icon, egui::Color32::WHITE, egui::Color32::WHITE);
-        });
-        // The frame's font textures aren't uploaded anywhere here (cleared before any assert,
-        // so a failure doesn't panic again while the frame is dropped).
-        out.textures_delta.clear();
-        fn has_text(s: &egui::Shape) -> bool {
-            match s {
-                egui::Shape::Text(_) => true,
-                egui::Shape::Vec(v) => v.iter().any(has_text),
-                _ => false,
-            }
-        }
-        assert!(!out.shapes.is_empty(), "{id}: {icon} draws nothing");
-        assert!(!out.shapes.iter().any(|s| has_text(&s.shape)), "{id}: {icon} is not a drawn icon");
+        assert!(nodalia_theme::icons::suite::get(icon).is_some(), "{id}: {icon} is not a suite icon");
     }
 }
 
@@ -561,7 +543,7 @@ fn recent_rows_can_be_removed_one_by_one_or_all_at_once() {
     use egui::accesskit::Role;
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
     a.ui.recent = vec!["/tmp/alpha.docx".into(), "/tmp/beta.docx".into()];
-    a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+    a.run("ui.backstage", json!({"value": true, "page": "open"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -593,8 +575,8 @@ fn recent_rows_can_be_removed_one_by_one_or_all_at_once() {
     assert!(row(&h, "beta.docx").is_none(), "and Clear all goes with it");
 }
 
-/// Home and New are different pages (#141): Home has the short template row, the link to New
-/// and Recent; New has every template and no Recent list.
+/// Home and New are different pages (#141): Home has a few templates, the link to New and Recent;
+/// New has every template and no Recent list.
 #[test]
 fn home_and_new_show_different_sections() {
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
@@ -610,11 +592,11 @@ fn home_and_new_show_different_sections() {
     h.run_steps(4);
     assert!(h.query_by_label("Recent").is_some(), "Home lists recent documents");
     assert!(h.query_by_label("Letter").is_some(), "Home shows the first templates");
-    assert!(h.query_by_label("Report").is_none(), "Home shows only a short row of templates");
-    h.get_by_label("More templates →").click();
+    assert!(h.query_by_label("Essay").is_none(), "Home shows only a few templates");
+    h.get_by_role_and_label(egui::accesskit::Role::Link, "Templates").click();
     h.run_steps(4);
     assert_eq!(h.state().ui.backstage_page, "new", "the link opens New");
-    assert!(h.query_by_label("Report").is_some(), "New shows every template");
+    assert!(h.query_by_label("Essay").is_some(), "New shows every template");
     assert!(h.query_by_label("Recent").is_none(), "New has no Recent list");
 }
 
@@ -624,13 +606,19 @@ fn home_and_new_show_different_sections() {
 fn templates_and_recent_documents_are_named_buttons() {
     use egui::accesskit::Role;
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
-    let dir = std::env::temp_dir().join("letra-3176-missing");
-    let path = |folder: &str, file: &str| dir.join(folder).join(file).to_string_lossy().into_owned();
+    let dir = std::env::temp_dir().join(format!("letra-3176-{}", std::process::id()));
+    let path = |folder: &str, file: &str| {
+        let folder = dir.join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(file);
+        std::fs::write(&file, b"").unwrap();
+        file.to_string_lossy().into_owned()
+    };
     let (spring, autumn) = (path("spring", "Report.docx"), path("autumn", "Report.docx"));
-    a.ui.recent = vec![path("notes", "Quarterly notes.docx"), spring.clone(), autumn.clone()];
+    a.ui.recent = vec![path("notes", "Large one.docx"), path("notes", "Quarterly notes.docx"), spring.clone(), autumn.clone()];
     a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
     let mut h = a11y_harness(a);
-    for (label, _) in templates().into_iter().take(HOME_TEMPLATES) {
+    for label in ["Blank document", "Letter", "Report", "Résumé"] {
         assert!(h.query_by_role_and_label(Role::Button, label).is_some(), "{label} is a named button");
     }
     assert!(h.query_by_role_and_label(Role::Button, "Quarterly notes.docx").is_some(), "a recent document is a named button");
@@ -642,6 +630,48 @@ fn templates_and_recent_documents_are_named_buttons() {
     h.run_steps(4);
     assert!(!h.state().ui.backstage, "the Letter button opens the template");
     assert!(!h.state().session.doc.plain_text(letra_doc::StoryRef::Body).is_empty(), "with the template's text");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Home's large document: the newest one still there. Continue opens it; Open a copy starts an
+/// unsaved document with its text and leaves the file alone.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn home_continues_the_last_document_or_opens_a_copy() {
+    use egui::accesskit::Role;
+    let dir = std::env::temp_dir().join(format!("letra-home-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let last = dir.join("Minutes.docx");
+    letra_engine::io::save_path(&last, &letra_doc::Document::from_text("What was agreed")).unwrap();
+    let bytes = std::fs::read(&last).unwrap();
+    let gone = dir.join("Gone.docx").to_string_lossy().into_owned();
+    for (button, saved) in [("Continue", true), ("Open a copy", false)] {
+        let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
+        a.ui.recent = vec![gone.clone(), last.to_string_lossy().into_owned()];
+        a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+        let mut h = a11y_harness(a);
+        // A missing file is known only once the disk has been asked, on a thread.
+        for _ in 0..200 {
+            h.run_steps(1);
+            if h.query_by_role_and_label(Role::Button, "Gone.docx").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // The one that is gone can't be opened, and the page says so instead of closing.
+        h.get_by_role_and_label(Role::Button, "Gone.docx").click();
+        h.run_steps(4);
+        assert!(h.state().ui.backstage, "File stays open");
+        assert!(h.query_all_by_label_contains("Gone.docx").count() > 1, "its row, and what the page says about it");
+        h.get_by_role_and_label(Role::Button, button).click();
+        h.run_steps(4);
+        assert!(!h.state().ui.backstage, "{button} leaves File");
+        assert_eq!(h.state().session.doc.plain_text(letra_doc::StoryRef::Body).trim(), "What was agreed");
+        assert_eq!(h.state().session.path.as_deref(), saved.then_some(last.as_path()), "{button}");
+        assert_eq!(h.state().session.dirty, !saved, "{button}");
+    }
+    assert_eq!(std::fs::read(&last).unwrap(), bytes, "the file is as it was");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Clicking the back arrow closes the File page and gives the keyboard back to the page,
@@ -1194,7 +1224,7 @@ fn backstage_save_as_sidebar_opens_save_as_page() {
 fn file_page_wheel_at(x: f32) -> (f32, f32, egui::Rect) {
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
     a.ui.recent = (0..12).map(|i| format!("/docs/doc{i}.docx")).collect();
-    a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+    a.run("ui.backstage", json!({"value": true, "page": "open"})).unwrap();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 500.0)).build_ui_state(
         |ui, app: &mut WordApp| {
             let ctx = ui.ctx().clone();
@@ -1382,14 +1412,13 @@ fn collect_shapes(shape: &egui::Shape, rects: &mut Vec<egui::Rect>, texts: &mut 
 /// The gap between a template's thumbnail and its caption.
 const TILE_GAP: f32 = 6.0;
 
-/// #6151: in an RTL interface (Arabic), template titles on the Start/Home page
-/// and New page are right-aligned to their preview thumbnails rather than left-aligned.
+/// #6151: in an RTL interface (Arabic), template titles on the New page are right-aligned to their preview thumbnails rather than left-aligned.
 #[test]
 fn rtl_template_titles_are_right_aligned() {
     let mut a = WordApp::new(letra_engine::Session::new(letra_doc::Document::new()), Services::default());
     a.ui.language = "ar".into();
     a.ui.backstage = true;
-    a.ui.backstage_page = "home".into();
+    a.ui.backstage_page = "new".into();
     // A fixture right-to-left language, so the test does not need the embedded translations.
     let ar = crate::i18n::fixture_lang("ar", "\tHome\tHome\n");
     let ctx = egui::Context::default();

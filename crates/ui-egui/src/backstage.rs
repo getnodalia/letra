@@ -3,23 +3,23 @@
 use egui::{Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use serde_json::json;
 
-use nodalia_theme::{office, office_file as file};
+use nodalia_theme::{office, office_file as file, office_home};
 
 use crate::theme::{self, Gap, Tokens, island, medium, regular, semibold};
 use crate::{WordApp, icons};
 
-/// The side menu: page id, label and icon (#1714).
+/// The side menu: page id, label and suite icon, the same ones as Celdas and Lámina (#1714).
 const PAGES: [(&str, &str, &str); 10] = [
-    ("home", "Home", "homeFolder"),
-    ("new", "New", "blankPage"),
+    ("home", "Home", "home"),
+    ("new", "New", "new"),
     ("open", "Open", "open"),
     ("info", "Info", "info"),
-    ("recover", "Recover", "recover"),
+    ("recover", "Recover", "history"),
     ("save", "Save", "save"),
-    ("saveAs", "Save As", "saveAs"),
+    ("saveAs", "Save As", "save-as"),
     ("print", "Print", "print"),
     ("export", "Export", "export"),
-    ("close", "Close", "close"),
+    ("close", "Close", "close-file"),
 ];
 
 /// The Backstage pages' keytips, as Word's (#4960): Alt, F, then a letter. V is Word's older
@@ -50,7 +50,7 @@ fn keytip_letter(page: &str) -> Option<&'static str> {
 
 /// The menu's bottom group: Preferences and About, held at the foot of the island as in every
 /// Nodalia office app.
-const BOTTOM: [(&str, &str, &str); 2] = [("options", "Preferences", "options"), ("about", "About", "help")];
+const BOTTOM: [(&str, &str, &str); 2] = [("options", "Preferences", "settings"), ("about", "About", "help")];
 
 /// Where the menu draws a separator: after Open (making a document) and before the pages that
 /// act on the open one.
@@ -126,9 +126,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             return;
         }
         // Full width, so the bar sits at the island's edge and the wheel works over the whole page (#5282).
+        // No fade at the edges: it is a rectangle and would paint over the island's round corners.
+        ui.spacing_mut().scroll.fade.strength = 0.0;
         egui::ScrollArea::vertical().id_salt("backstage_page").auto_shrink([false, true]).show(ui, |ui| {
             pad.show(ui, |ui| {
-                ui.set_max_width(ui.available_width().min(office::CONTENT_WIDTH));
+                // Home has a table and uses the whole island; the other pages are a column.
+                if app.ui.backstage_page != "home" {
+                    ui.set_max_width(ui.available_width().min(office::CONTENT_WIDTH));
+                }
                 crate::rtl::root(ui, |ui| match app.ui.backstage_page.as_str() {
                     "home" => home_page(app, ui),
                     "new" => new_page(app, ui),
@@ -188,7 +193,7 @@ fn nav_row(ui: &mut Ui, icon: &str, label: &str, row: Row) -> egui::Response {
         t.text
     };
     let glyph = Rect::from_center_size(pos2(crate::rtl::lead_x(rtl, r, 22.0), r.center().y), vec2(18.0, 18.0));
-    icons::paint_glyph(ui.painter(), glyph, icon, ink);
+    office::nav_icon(ui.painter(), &look(ui), glyph, icon, ink, row.enabled);
     let font = if row.selected { semibold(14.0) } else { regular(14.0) };
     ui.painter().text(pos2(crate::rtl::lead_x(rtl, r, 42.0), r.center().y), crate::rtl::lead_center(rtl), label, font, ink);
     if let Some(letter) = row.keytip {
@@ -387,6 +392,38 @@ fn template_tile_width(ui: &Ui, label: &str) -> f32 {
     galley.size().x.max(office::THUMB.x)
 }
 
+/// The first page of a built-in template as a texture, drawn once and kept.
+fn template_page(app: &WordApp, ctx: &egui::Context, template: &str) -> Option<egui::TextureHandle> {
+    let ppp = ctx.pixels_per_point();
+    let lang = template_lang();
+    let key = format!("tpl:{template}:{lang:?}:{ppp}");
+    let region = app.session.region();
+    ctx.data(|d| d.get_temp::<egui::TextureHandle>(egui::Id::unique(&key))).or_else(|| {
+        let mut s = letra_engine::Session::new(letra_doc::Document::new());
+        // The blank tile shows the region's paper (#838).
+        s.system_region = region;
+        let _ = s.run("file.new", &json!({"template": template, "lang": lang_param(lang)}));
+        let l = s.export_layout();
+        let page = l.pages.first()?;
+        let img = letra_render::render_page(&s.doc, page, 150.0 / page.w * ppp, &crate::canvas::screen_render_options());
+        let px = img.to_straight();
+        let h = ctx.load_texture(
+            &key,
+            egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &px),
+            egui::TextureOptions::LINEAR,
+        );
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(&key), h.clone()));
+        Some(h)
+    })
+}
+
+/// Makes a new document from a built-in template and closes File.
+fn new_from(app: &mut WordApp, template: &str) {
+    let _ = app.run("file.new", json!({"template": template, "lang": lang_param(template_lang())}));
+    app.ui.backstage = false;
+    app.canvas.want_focus = true;
+}
+
 /// Draws a template thumbnail and caption as one accessible button, lazily renders and caches a
 /// region-aware page preview, and creates a document from the template on click.
 fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
@@ -405,27 +442,7 @@ fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
         let flows = crate::rtl::on();
         let r = Rect::from_min_size(pos2(if flows { tile.max.x - thumb.x } else { tile.min.x }, tile.min.y), thumb);
         ui.painter().rect_filled(r, 6.0, egui::Color32::WHITE);
-        let ppp = ui.ctx().pixels_per_point();
-        let lang = template_lang();
-        let key = format!("tpl:{template}:{lang:?}:{ppp}");
-        let region = app.session.region();
-        let tex = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(egui::Id::unique(&key))).or_else(|| {
-            let mut s = letra_engine::Session::new(letra_doc::Document::new());
-            // The blank tile shows the region's paper (#838).
-            s.system_region = region;
-            let _ = s.run("file.new", &json!({"template": template, "lang": lang_param(lang)}));
-            let l = s.export_layout();
-            let page = l.pages.first()?;
-            let img = letra_render::render_page(&s.doc, page, 150.0 / page.w * ppp, &crate::canvas::screen_render_options());
-            let px = img.to_straight();
-            let h = ui.ctx().load_texture(
-                &key,
-                egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &px),
-                egui::TextureOptions::LINEAR,
-            );
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(&key), h.clone()));
-            Some(h)
-        });
+        let tex = template_page(app, ui.ctx(), template);
         if let Some(h) = tex {
             let [w, ht] = h.size();
             let v = if ht == 0 { 1.0 } else { (thumb.y / thumb.x * w as f32 / ht as f32).min(1.0) };
@@ -437,9 +454,7 @@ fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
         let caption_x = if flows { r.max.x - galley.size().x } else { r.min.x };
         ui.painter().galley(pos2(caption_x, r.max.y + 6.0), galley, ui.visuals().text_color());
         if resp.clicked() {
-            let _ = app.run("file.new", json!({"template": template, "lang": lang_param(template_lang())}));
-            app.ui.backstage = false;
-            app.canvas.want_focus = true;
+            new_from(app, template);
         }
     });
 }
@@ -468,8 +483,8 @@ fn template_caption(label: &str) -> String {
     }
 }
 
-/// How many templates Home shows before "More templates" (the rest are on New).
-const HOME_TEMPLATES: usize = 4;
+/// The ways to start on Home (the rest are on New).
+const HOME_TEMPLATES: [&str; 4] = ["blank", "letter", "report", "resume"];
 
 /// The templates whose English or translated label, or id, contains `query` (case-insensitive;
 /// the id lets "resume" find "Résumé"); all of them for an empty query.
@@ -483,27 +498,83 @@ fn matching_templates(query: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// Home: a short row of templates with a link to New, then Recent (the layout every Nodalia
-/// office app's Home shares).
+/// Home: the last document, large, to carry on with; a few ways to start a new one; the recent
+/// documents as a table with a search field (`nodalia_theme::office_home`, the page the Nodalia
+/// office apps share).
 fn home_page(app: &mut WordApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
-    heading(ui, "Home");
-    section_heading(ui, "New");
-    let shown: Vec<_> = templates().into_iter().take(HOME_TEMPLATES).collect();
-    tile_rows(
-        ui,
-        &shown,
-        vec2(18.0, 18.0),
-        |ui, (label, _)| template_tile_width(ui, label),
-        |ui, (label, template)| template_tile(ui, app, label, template),
-    );
-    ui.add_space(8.0);
-    let more = ui.add(egui::Label::new(egui::RichText::new(tl!("More templates →")).font(medium(13.5)).color(t.accent_text)).sense(Sense::click()));
-    if more.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-        app.ui.backstage_page = "new".into();
+    let words = office_home::words(crate::i18n::current().code());
+    let look = look(ui);
+    let recent: Vec<String> = app.ui.recent.iter().take(app.ui.recent_shown()).cloned().collect();
+    let note = ui.ctx().data(|d| d.get_temp::<String>(open_error_id())).unwrap_or_default();
+    app.recent_thumbs.set_enabled(app.ui.recent_thumbnails);
+    let pages = HOME_TEMPLATES.map(|id| {
+        let page = if id == "blank" { None } else { template_page(app, ui.ctx(), id) };
+        move |painter: &egui::Painter, r: Rect| {
+            let Some(h) = &page else { return };
+            let [w, ht] = h.size_vec2().into();
+            let v = if ht > 0.0 { (r.height() / r.width() * w / ht).min(1.0) } else { 1.0 };
+            painter.image(h.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, v)), egui::Color32::WHITE);
+        }
+    });
+    let names = HOME_TEMPLATES.map(|id| templates().into_iter().find(|t| t.1 == id).map(|t| template_caption(t.0)).unwrap_or_default());
+    let details = [words.blank, words.letter, words.report, words.resume_doc];
+    let mut starts = Vec::with_capacity(HOME_TEMPLATES.len());
+    for (((id, name), detail), page) in HOME_TEMPLATES.iter().zip(&names).zip(details).zip(&pages) {
+        let draw: Option<&office_home::Draw> = if *id == "blank" { None } else { Some(page) };
+        starts.push(office_home::Start { name, detail, draw });
     }
-    ui.add_space(18.0);
-    open_list(app, ui);
+    let home = office_home::Home {
+        starts: &starts,
+        recent: &recent,
+        note: &note,
+        rtl: crate::rtl::flows(ui),
+        isolate: crate::i18n::isolate,
+        ..office_home::Home::new(words, office_home::Shape::Page)
+    };
+    let mut state = std::mem::take(&mut app.home);
+    let thumbs = &mut app.recent_thumbs;
+    let shown =
+        office_home::home(ui, &look, &home, &mut state, &mut |ctx, path, large| if large { thumbs.large(ctx, path) } else { thumbs.get(ctx, path) });
+    app.home = state;
+    for (i, row) in &shown.rows {
+        // The row names the file; a screen reader gets its place too, unless the name already says it.
+        let Some(path) = recent.get(*i) else { continue };
+        ui.ctx().accesskit_node_builder(row.id, |node| {
+            if !node.label().is_some_and(|l| l.contains(path.as_str())) {
+                node.set_description(crate::i18n::isolate_path(path));
+            }
+        });
+    }
+    let Some(act) = shown.act else { return };
+    let path = |i: usize| recent.get(i).map_or("", String::as_str);
+    let opened = match act {
+        office_home::Act::Open(i) => open_recent(app, path(i)),
+        office_home::Act::OpenCopy(i) => open_copy(app, path(i)),
+        office_home::Act::Remove(i) => {
+            let _ = app.run("ui.recentRemove", json!({"path": path(i)}));
+            return;
+        }
+        office_home::Act::Start(i) => {
+            if let Some(id) = HOME_TEMPLATES.get(i) {
+                new_from(app, id);
+            }
+            return;
+        }
+        office_home::Act::Templates => {
+            app.ui.backstage_page = "new".into();
+            return;
+        }
+    };
+    ui.ctx().data_mut(|d| d.insert_temp(open_error_id(), opened.err().unwrap_or_default()));
+}
+
+/// Opens the contents of the file at `path` as a new document that isn't saved yet: the file stays
+/// as it is, and saving asks where to write.
+fn open_copy(app: &mut WordApp, path: &str) -> Result<(), String> {
+    app.run("file.newFromTemplate", json!({"path": path, "attach": false}))?;
+    app.ui.backstage = false;
+    app.canvas.want_focus = true;
+    Ok(())
 }
 
 /// New: the whole template gallery with a search box, then the personal templates (#2852); no
