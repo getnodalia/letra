@@ -1,7 +1,7 @@
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::{matching_templates, templates};
+use super::matching_templates;
 use crate::{Services, WordApp};
 
 /// Every icon of the side menu is one glyph in the row's ink, as in Celdas and Lámina: Open, Save
