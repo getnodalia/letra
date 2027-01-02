@@ -148,6 +148,64 @@ fn pane_icon(id: &str) -> &'static str {
     }
 }
 
+/// Captions only. The search index never includes names, file paths or field contents.
+fn search_terms(id: &str) -> &'static [&'static str] {
+    match id {
+        "general" => &[
+            "Interface theme:",
+            "System",
+            "Light",
+            "Dark",
+            "Window controls:",
+            "Screen paper color:",
+            "Interface language:",
+            "Interface size:",
+            "Show the mini toolbar when text is selected",
+            "Dark page (white text on black)",
+            "Show the Start screen when Letra starts",
+            "User name:",
+            "Initials:",
+        ],
+        "display" => &[
+            "Formatting marks",
+            "Tab characters",
+            "Spaces",
+            "Paragraph marks",
+            "Hidden text",
+            "Show rulers",
+            "Status bar count:",
+            "Printing",
+            "Print the page color",
+            "Update fields before printing",
+        ],
+        "proofing" => &[
+            "AutoCorrect Options",
+            "Spelling",
+            "Ignore words in capitals",
+            "Ignore words with numbers",
+            "Check spelling as you type",
+            "Mark grammar errors as you type",
+            "Custom dictionary",
+        ],
+        "save" => &["AutoSave documents you have saved in Letra"],
+        "language" => &["Proofing language", "Dictionaries folder:", "Dictionary files"],
+        "accessibility" => &["Animation effects:", "Read Aloud", "Speed", "Skip citations & bibliography"],
+        "advanced" => &[
+            "Measurement units:",
+            "Recent documents to show:",
+            "Region:",
+            "User templates:",
+            "Keyboard shortcuts:",
+            "Ribbon and Quick Access Toolbar:",
+            "Show thumbnails of recent files",
+            "Clear thumbnail cache",
+            "Animate the caret (it glides and fades)",
+        ],
+        "agents" => &["Agents"],
+        _ => &[],
+    }
+}
+
 /// The Preferences page, as in every Nodalia office app: the panes down the left, the chosen
 /// pane's settings beside them. The pane shown is `app.ui.options_pane` (set by a click here, by
 /// `file.options` with `pane`, or by the assistant's settings button).
@@ -160,7 +218,9 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
     app.options_scroll = false;
     let panes: Vec<nodalia_theme::office_prefs::Pane> =
         PANES.iter().map(|id| nodalia_theme::office_prefs::Pane::new(id, tl!(pane_label(id)), pane_icon(id))).collect();
-    let picked = nodalia_theme::office_prefs::preferences(ui, &look, &panes, &shown, |ui| {
+    let labels = [tl!("Search"), tl!("Clear")];
+    let terms = |id: &str| search_terms(id).iter().map(|&name| tl!(name)).collect();
+    let picked = nodalia_theme::office_prefs::searchable(ui, &look, &panes, &shown, labels, terms, |ui| {
         crate::rtl::vertical(ui, |ui| {
             // A bounded column, so a pane's own scroll areas (the custom dictionary) have a width.
             ui.set_max_width(ui.available_width());

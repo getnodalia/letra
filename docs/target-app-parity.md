@@ -1,5 +1,6 @@
 # Letra parity with Microsoft Word
 
+> Preferences searches translated pane and setting captions. Print previews with at least three output sheets have a direct page slider. Hardware review pending.
 > **Last reviewed:** 2026-10-10 · **Last updated:** 2027-01-02 · **Change:** minor (native text and OfficeArt decoding, scores unchanged). Previous update: minor (file publication, scores unchanged).
 > Preferences share the compact category tabs. Export presents the same thirteen formats with suite icons and wrapping labels. Scores unchanged.
 > General illustrates theme choices. Print groups markup with the page range, illustrates orientation and stacks the preview in narrow windows.

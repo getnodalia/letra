@@ -307,6 +307,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 {
                     let _ = app.run("file.printMarkup", json!({"value": markup}));
                 }
+                ui.checkbox(&mut app.ui.print_backgrounds, tl!("Print the page color"));
+                ui.checkbox(&mut app.ui.update_fields_before_print, tl!("Update fields before printing"));
                 let pages_label = print_heading(ui, &look, "file-text", tl!("Pages"));
                 if choice(ui, "print_range", &mut app.ui.print.range, &RANGES, &pages_label) {
                     // Show the first page that will print.
@@ -455,13 +457,16 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>) {
     app.ui.print.preview = page;
     let Some(sheet) = sheets.get(page) else { return };
     let (pw, ph) = (sheet.width, sheet.height);
+    // Navigate the imposed sheet views rather than the logical document pages.
+    let label = crate::i18n::fmt(tl!("Sheet {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
+    if let Some(target) = nodalia_theme::office_file::page_seek(ui, page, total, &label) {
+        app.ui.print.preview = target;
+    }
     let pane = vec2(ui.available_width().max(120.0), (ui.available_height() - PREVIEW_BAR).max(120.0));
     // Screen points per page point.
     let fit = ((pane.x - 2.0 * PREVIEW_MARGIN) / pw).min((pane.y - 2.0 * PREVIEW_MARGIN) / ph).max(0.01);
     let scale = app.ui.print.zoom.map_or(fit, |z| z * crate::canvas::PX_PER_PT);
     let size = vec2(pw * scale, ph * scale);
-    // Navigate the imposed sheet views rather than the logical document pages.
-    let label = crate::i18n::fmt(tl!("Sheet {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
     // The stage the sheet stands on, as in every office app's Print page: a sunken, rounded
     // ground that sets the white paper off without an outline around it.
     let stage = Rect::from_min_size(ui.cursor().min, pane);
