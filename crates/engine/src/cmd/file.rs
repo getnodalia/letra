@@ -335,11 +335,15 @@ fn read_document(s: &Session, path: &str, v: &Value) -> Result<(Document, bool),
 /// It opens beside the open documents, as `file.new` does. With `replaceBlank` an untouched blank
 /// document gives way to it, as to a file `file.open` opens: that is how a template the platform
 /// hands the app starts (#3433). The template is only read; the new document has no file, so
-/// saving it asks where to write, and a protected template's password doesn't come along.
+/// saving it asks where to write, and a protected template's password doesn't come along. With
+/// `attach` false the document is a copy of any file (File › Home's Open a copy), not one based on
+/// a template: it keeps the template the file itself is attached to, if any.
 pub(crate) fn new_from_template(s: &mut Session, v: &Value) -> CmdResult {
     let path = p::req_str(v, "path")?;
     let (mut doc, _) = read_document(s, path, v)?;
-    doc.settings.attached_template = Some(path.to_string());
+    if p::bool(v, "attach") != Some(false) {
+        doc.settings.attached_template = Some(path.to_string());
+    }
     if p::bool(v, "replaceBlank") == Some(true) && s.used_because().is_none() {
         s.set_document(doc);
     } else {

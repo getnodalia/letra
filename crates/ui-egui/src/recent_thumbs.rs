@@ -15,44 +15,66 @@ const MAX_BYTES: u64 = 32 * 1024 * 1024;
 /// Blocks laid out for the first page. Even one-line paragraphs in small type fill it well before.
 const MAX_BLOCKS: usize = 160;
 
-/// The store behind the Recent lists.
-pub struct RecentThumbs(Thumbs);
+/// The stores behind the Recent lists and the large document on Home.
+pub struct RecentThumbs {
+    small: Thumbs,
+    large: Thumbs,
+}
 
 impl Default for RecentThumbs {
     fn default() -> Self {
         // Tests keep their pictures in memory: they must not touch the person's cache.
         #[cfg(test)]
-        return Self(Thumbs::in_dir(None, Arc::new(render)));
+        return Self { small: Thumbs::in_dir(None, Arc::new(render)), large: Thumbs::large_in_dir(None, Arc::new(render_large)) };
         #[cfg(not(test))]
-        Self(Thumbs::new("letra", Arc::new(render)))
+        Self { small: Thumbs::new("letra", Arc::new(render)), large: Thumbs::large("letra", Arc::new(render_large)) }
     }
 }
 
 impl RecentThumbs {
     /// The thumbnail of `path` (its texture and size) once it is drawn; the first call starts it.
     pub(crate) fn get(&mut self, ctx: &egui::Context, path: &str) -> Option<(egui::TextureId, egui::Vec2)> {
-        self.0.get(ctx, path)
+        self.small.get(ctx, path)
+    }
+
+    /// The same page, large and sharp: the last document on File › Home.
+    pub(crate) fn large(&mut self, ctx: &egui::Context, path: &str) -> Option<(egui::TextureId, egui::Vec2)> {
+        self.large.get(ctx, path)
     }
 
     pub(crate) fn set_enabled(&mut self, on: bool) {
-        if self.0.enabled() != on {
-            self.0.set_enabled(on);
+        for store in [&mut self.small, &mut self.large] {
+            if store.enabled() != on {
+                store.set_enabled(on);
+            }
         }
     }
 
     /// Empty the disk cache (File › Options › Advanced › Display).
     pub(crate) fn clear(&mut self) -> u64 {
-        self.0.clear()
+        self.small.clear().saturating_add(self.large.clear())
     }
 
     /// The size of the disk cache, as text ("1.2 MB").
     pub(crate) fn cache_size(&self) -> String {
-        crate::language_packs::size_text(self.0.cache_bytes())
+        crate::language_packs::size_text(self.small.cache_bytes().saturating_add(self.large.cache_bytes()))
     }
 }
 
-/// Read a document and draw its first page.
+/// The first page at a thumbnail's size.
 fn render(path: &Path) -> Option<Thumbnail> {
+    // Twice the thumbnail's size, then averaged down, so small text turns into even grey lines.
+    draw(path, thumbs::SIZE, 2.0)
+}
+
+/// The first page large enough to read.
+fn render_large(path: &Path) -> Option<Thumbnail> {
+    draw(path, thumbs::LARGE, 1.0)
+}
+
+/// Read a document and draw its first page, `side` pixels on its longer side, from a page drawn
+/// `over` times that size.
+fn draw(path: &Path, side: u32, over: f32) -> Option<Thumbnail> {
     if std::fs::metadata(path).ok()?.len() > MAX_BYTES {
         return None;
     }
@@ -64,9 +86,8 @@ fn render(path: &Path) -> Option<Thumbnail> {
     if !longest.is_finite() || longest <= 0.0 {
         return None;
     }
-    // Twice the thumbnail's size, then averaged down, so small text turns into even grey lines.
-    let img = letra_render::render_page(&doc, page, 2.0 * thumbs::SIZE as f32 / longest, &Default::default());
-    Thumbnail::fit(img.width, img.height, &img.to_straight())
+    let img = letra_render::render_page(&doc, page, over * side as f32 / longest, &Default::default());
+    Thumbnail::fit_to(side, img.width, img.height, &img.to_straight())
 }
 
 /// Drop what the first page cannot show, so a long book is not laid out for one page. The first
@@ -98,6 +119,9 @@ mod tests {
         assert!(drawn.height > drawn.width, "a portrait page");
         let ink = drawn.rgba.as_chunks::<4>().0.iter().filter(|p| p[0] < 200).count();
         assert!(ink > 200, "text and pictures, not a blank page: {ink}");
+
+        let large = render_large(&path).expect("a large picture");
+        assert_eq!(large.width.max(large.height), thumbs::LARGE);
 
         let junk = dir.join("junk.docx");
         std::fs::write(&junk, b"PK\x03\x04 not a document").unwrap();

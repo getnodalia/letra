@@ -687,6 +687,8 @@ pub struct WordApp {
     pub previews: previews::Previews,
     /// The Recent lists' thumbnails, shared by every window.
     recent_thumbs: recent_thumbs::RecentThumbs,
+    /// This window's File › Home: its search, period and what is known of the recent files.
+    home: nodalia_theme::office_home::State,
     /// Media key of the picture a pending Change Picture replaces (#147).
     pub change_picture_target: Option<String>,
     /// Web: a recipient list was asked for (Select Recipients › Use an Existing List…), so the

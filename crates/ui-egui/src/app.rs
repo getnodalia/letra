@@ -61,6 +61,7 @@ impl WordApp {
             print_memo,
             missing_fonts,
             export_error,
+            home,
             last_autosave,
             equation_prev_tab,
             smart_art_item,
@@ -179,6 +180,7 @@ impl WordApp {
             status_msg,
             previews,
             recent_thumbs: Default::default(),
+            home,
             change_picture_target,
             recipient_list_pending,
             dialog_pick,
@@ -535,6 +537,7 @@ impl WordApp {
         // A failed Recent open, or a failed Save As, is news only until File closes (#2938).
         if !self.ui.backstage {
             backstage::forget_open_error(&ctx);
+            self.home = Default::default();
             backstage::forget_save_as_error(&ctx);
             self.export_error.clear();
         }
