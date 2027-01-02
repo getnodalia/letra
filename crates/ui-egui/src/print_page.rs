@@ -459,7 +459,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>) {
     let (pw, ph) = (sheet.width, sheet.height);
     // Navigate the imposed sheet views rather than the logical document pages.
     let label = crate::i18n::fmt(tl!("Sheet {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
-    if let Some(target) = nodalia_theme::office_file::page_seek(ui, page, total, &label) {
+    if let Some(target) = nodalia_theme::office_file::page_seek(ui, page, total, tl!("Page Number")) {
         app.ui.print.preview = target;
     }
     let pane = vec2(ui.available_width().max(120.0), (ui.available_height() - PREVIEW_BAR).max(120.0));
