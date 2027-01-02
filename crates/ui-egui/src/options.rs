@@ -161,9 +161,6 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
     let panes: Vec<nodalia_theme::office_prefs::Pane> =
         PANES.iter().map(|id| nodalia_theme::office_prefs::Pane::new(id, tl!(pane_label(id)), pane_icon(id))).collect();
     let picked = nodalia_theme::office_prefs::preferences(ui, &look, &panes, &shown, |ui| {
-        let heading = ui.label(RichText::new(tl!(pane_label(&shown))).font(semibold(19.0)));
-        heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, tl!(pane_label(&shown))));
-        ui.add_space(4.0);
         crate::rtl::vertical(ui, |ui| {
             // A bounded column, so a pane's own scroll areas (the custom dictionary) have a width.
             ui.set_max_width(ui.available_width());
@@ -224,9 +221,9 @@ fn flag(app: &mut WordApp, ui: &mut Ui, label: &str, key: &str, value: bool) {
 /// default apps; the Start screen; and personalization such as user name and initials.
 fn general(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Interface");
+    theme_picker(app, ui);
     // The rows every Nodalia office app's Preferences opens with, their controls lined up.
     crate::rtl::grid(ui, egui::Grid::new("options_general").num_columns(2).spacing(vec2(24.0, 8.0)), |ui| {
-        theme_picker(app, ui);
         icon_picker(ui);
         window_controls_picker(app, ui);
         paper_color_picker(app, ui);
@@ -767,16 +764,16 @@ fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let look = office_look(t.dark);
     let current = app.ui.theme.code();
-    // A segment has room for a word: "System", not the sentence the other pickers use.
-    let items: Vec<(&str, &str, &str)> = Appearance::ALL
+    use nodalia_theme::office_prefs::Picture;
+    let items: Vec<(&str, &str, Picture)> = Appearance::ALL
         .iter()
         .map(|a| match a {
-            Appearance::System => (a.code(), "monitor", tl!("System")),
-            Appearance::Light => (a.code(), "sun", tl!("Light")),
-            Appearance::Dark => (a.code(), "moon", tl!("Dark")),
+            Appearance::System => (a.code(), tl!("System"), Picture::System),
+            Appearance::Light => (a.code(), tl!("Light"), Picture::Light),
+            Appearance::Dark => (a.code(), tl!("Dark"), Picture::Dark),
         })
         .collect();
-    if let Some(code) = nodalia_theme::office_prefs::segmented_row(ui, &look, tl!("Interface theme:"), current, &items) {
+    if let Some(code) = nodalia_theme::office_prefs::pictures(ui, &look, tl!("Interface theme:"), current, &items) {
         let _ = app.run("ui.theme", json!({"value": code}));
     }
 }
