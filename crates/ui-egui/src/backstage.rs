@@ -346,8 +346,8 @@ fn works_without_document(page: &str) -> bool {
 
 /// A page's title, as `nodalia_theme::office::page` draws it.
 fn heading(ui: &mut Ui, s: &str) {
-    ui.label(egui::RichText::new(tl!(s)).font(regular(28.0)));
-    ui.add_space(18.0);
+    let look = look(ui);
+    office::page(ui, &look, tl!(s), |_| {});
 }
 
 /// A section's heading on a page, as `nodalia_theme::office::section` draws it.
@@ -1120,18 +1120,6 @@ fn info_statistics(ui: &mut Ui, info: &serde_json::Value) {
 fn export_page(app: &mut WordApp, ui: &mut Ui) {
     if app.ui.backstage_page == "print" {
         heading(ui, "Print");
-        // Print Markup (a print setting, as in Word): the comments beside each page.
-        let mut markup = app.session.prefs.print_markup;
-        if ui
-            .checkbox(&mut markup, tl!("Print Markup"))
-            .on_hover_text(tl!(
-                "Comments beside each page and tracked changes in PDFs, prints and images; a comment list at the end of web pages, Markdown and text."
-            ))
-            .changed()
-        {
-            let _ = app.run("file.printMarkup", json!({"value": markup}));
-        }
-        ui.add_space(12.0);
         crate::print_page::show(app, ui);
         return;
     }

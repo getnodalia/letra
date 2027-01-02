@@ -9,7 +9,7 @@ use egui::{Rect, Sense, TextureHandle, Ui, pos2, vec2};
 use letra_layout::DocLayout;
 use serde_json::{Value, json};
 
-use crate::theme::{Tokens, medium, regular};
+use crate::theme::{Tokens, regular};
 use crate::{WordApp, icons};
 
 /// The Print page's settings. Not saved with the document or the UI state.
@@ -233,9 +233,12 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.print_memo.said = result(&message).then_some(generation);
     }
 
+    use nodalia_theme::office_file::print_heading;
+    use nodalia_theme::office_prefs::{Picture, pictures};
+    let look = crate::backstage::look(ui);
     let settings = |app: &mut WordApp, ui: &mut Ui| {
         {
-            ui.set_width(SETTINGS_WIDTH);
+            ui.set_width(ui.available_width().min(SETTINGS_WIDTH));
             // The settings scroll on their own: the preview beside them keeps the whole height (#1156).
             // egui draws the bar at the right edge, over the right-aligned controls of a mirrored
             // column: a solid bar there takes its own gutter instead of floating over them.
@@ -282,7 +285,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         ui.add_enabled_ui(!app.printing.busy(), |ui| ui.checkbox(&mut app.ui.print.collate, tl!("Collate copies")));
                     }
                 } else {
-                    let copies_label = ui.label(egui::RichText::new(tl!("Copies")).font(medium(13.0)));
+                    let copies_label = print_heading(ui, &look, "print", tl!("Copies"));
                     ui.horizontal(|ui| {
                         let mut n = app.ui.print.copies;
                         ui.add(egui::DragValue::new(&mut n).range(1..=letra_engine::print::MAX_COPIES).speed(0.2)).labelled_by(copies_label.id);
@@ -293,7 +296,20 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     });
                 }
 
-                let pages_label = ui.label(egui::RichText::new(tl!("Pages")).font(medium(13.0)));
+                // Print Markup (a print setting, as in Word): the comments beside each page.
+                let mut markup = app.session.prefs.print_markup;
+                if ui
+                    .checkbox(&mut markup, tl!("Print Markup"))
+                    .on_hover_text(tl!(
+                        "Comments beside each page and tracked changes in PDFs, prints and images; a comment list at the end of web pages, Markdown and text."
+                    ))
+                    .changed()
+                {
+                    let _ = app.run("file.printMarkup", json!({"value": markup}));
+                }
+                ui.checkbox(&mut app.ui.print_backgrounds, tl!("Print the page color"));
+                ui.checkbox(&mut app.ui.update_fields_before_print, tl!("Update fields before printing"));
+                let pages_label = print_heading(ui, &look, "file-text", tl!("Pages"));
                 if choice(ui, "print_range", &mut app.ui.print.range, &RANGES, &pages_label) {
                     // Show the first page that will print.
                     app.ui.print.preview = 0;
@@ -314,13 +330,17 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 if choice_named(ui, "print_parity", &mut app.ui.print.parity, &PARITIES, tl!("Pages in the range")) {
                     app.ui.print.preview = 0;
                 }
-                let orientation_label = ui.label(egui::RichText::new(tl!("Orientation")).font(medium(13.0)));
                 if app.ui.print.pages_per_sheet == "2" || app.ui.print.pages_per_sheet.starts_with("booklet") {
+                    print_heading(ui, &look, "file-text", tl!("Orientation"));
                     ui.label(tl!("Landscape"));
                 } else {
-                    choice(ui, "print_orientation", &mut app.ui.print.orientation, &ORIENTATIONS, &orientation_label);
+                    let icons = [Picture::Auto, Picture::Portrait, Picture::Landscape];
+                    let items = std::array::from_fn::<_, 3, _>(|i| (ORIENTATIONS[i].0, tl!(ORIENTATIONS[i].1), icons[i]));
+                    if let Some(value) = pictures(ui, &look, tl!("Orientation"), &app.ui.print.orientation, &items) {
+                        app.ui.print.orientation = value.to_owned();
+                    }
                 }
-                let pages_per_sheet_label = ui.label(egui::RichText::new(tl!("Pages per sheet")).font(medium(13.0)));
+                let pages_per_sheet_label = print_heading(ui, &look, "handout-master", tl!("Pages per sheet"));
                 choice(
                     ui,
                     "print_pages_per_sheet",
@@ -341,7 +361,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     ui.label(tl!("Booklets: duplex on the short edge. Blank pages are added at the end."));
                 }
                 // Word: Pages per sheet › Scale to paper size. Only the printout changes.
-                let paper_label = ui.label(egui::RichText::new(tl!("Scale to paper size")).font(medium(13.0)));
+                let paper_label = print_heading(ui, &look, "settings", tl!("Scale to paper size"));
                 let papers: Vec<(&str, &str)> =
                     std::iter::once((NO_SCALING, "No Scaling")).chain(letra_geom::PAPER_SIZES.iter().map(|(n, _, _)| (*n, *n))).collect();
                 choice(ui, "print_paper", &mut app.ui.print.paper, &papers, &paper_label);
@@ -368,6 +388,18 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             });
         }
     };
+    // Keep both panes usable on a narrow window, including mirrored layouts.
+    if ui.available_width() < SETTINGS_WIDTH + SETTINGS_GAP + MIN_PREVIEW_WIDTH {
+        let size = ui.available_size();
+        let top = (size.y * 0.48).max(64.0);
+        ui.allocate_ui_with_layout(vec2(size.x, top), *ui.layout(), |ui| {
+            ui.set_height(top);
+            settings(app, ui);
+        });
+        ui.add_space(8.0);
+        preview(app, ui, &lay);
+        return;
+    }
     // A right-to-left interface splits the room by hand, settings on the side reading starts from:
     // a `horizontal_top` row there lays the preview over the settings.
     if crate::rtl::flows(ui) {
@@ -425,13 +457,16 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>) {
     app.ui.print.preview = page;
     let Some(sheet) = sheets.get(page) else { return };
     let (pw, ph) = (sheet.width, sheet.height);
+    // Navigate the imposed sheet views rather than the logical document pages.
+    let label = crate::i18n::fmt(tl!("Sheet {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
+    if let Some(target) = nodalia_theme::office_file::page_seek(ui, page, total, tl!("Page Number")) {
+        app.ui.print.preview = target;
+    }
     let pane = vec2(ui.available_width().max(120.0), (ui.available_height() - PREVIEW_BAR).max(120.0));
     // Screen points per page point.
     let fit = ((pane.x - 2.0 * PREVIEW_MARGIN) / pw).min((pane.y - 2.0 * PREVIEW_MARGIN) / ph).max(0.01);
     let scale = app.ui.print.zoom.map_or(fit, |z| z * crate::canvas::PX_PER_PT);
     let size = vec2(pw * scale, ph * scale);
-    // Navigate the imposed sheet views rather than the logical document pages.
-    let label = crate::i18n::fmt(tl!("Sheet {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
     // The stage the sheet stands on, as in every office app's Print page: a sunken, rounded
     // ground that sets the white paper off without an outline around it.
     let stage = Rect::from_min_size(ui.cursor().min, pane);
@@ -562,16 +597,26 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
         ui.label(egui::RichText::new(&app.export_error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);
     }
-    // One filled button a format, wrapping to the width: thirteen full-width rows were a list
-    // to read; these are a set to pick from.
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        for &(label, ext) in EXPORT_FORMATS {
-            if crate::backstage::quiet(ui, "", tl!(label)).clicked() {
-                app.export_dialog(ext);
-            }
-        }
-    });
+    use nodalia_theme::office_file as file;
+    let look = crate::backstage::look(ui);
+    let formats: Vec<_> = EXPORT_FORMATS
+        .iter()
+        .map(|&(label, ext)| {
+            let icon = match ext {
+                "html" => "globe",
+                "png" => "image",
+                "xml" | EXPORT_WORD_2003 | "md" | "tex" => "code",
+                "txt" | "rtf" => "text",
+                "ott" => "pages",
+                "pdf" => "file-text",
+                _ => "book",
+            };
+            file::Action::new(icon, tl!(label), "")
+        })
+        .collect();
+    if let Some(i) = file::choices(ui, &look, &formats, None) {
+        app.export_dialog(EXPORT_FORMATS[i].1);
+    }
     // Linux and the BSDs (#3535): Letra's own browser when the system dialog doesn't appear.
     #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
     {
