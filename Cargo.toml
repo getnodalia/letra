@@ -58,8 +58,8 @@ regex = { version = "1", default-features = false, features = ["std", "unicode",
 regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "meta", "nfa-pikevm", "unicode"] }
 
 # text / rendering / formats
-skrifa = "0.47"
-harfrust = "0.13"
+skrifa = "0.50"
+harfrust = "0.16"
 # WOFF / WOFF2 web fonts added by the user (#582): pure Rust (MIT); its brotli and zlib decoders
 # (brotli-decompressor, flate2) are already in the tree.
 wuff = "0.2.9"
@@ -67,19 +67,19 @@ wuff = "0.2.9"
 # The same crate and version wuff already decodes it with (no new code in the build): pure Rust,
 # `forbid(unsafe_code)` in its default build, no_std-capable (builds for wasm), BSD-3-Clause/MIT.
 brotli-decompressor = "6"
-vello_cpu = "0.2"
+vello_cpu = "0.5"
 image = { version = "0.25", default-features = false }
 nodalia-image-codecs = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", version = "=0.1.0" }
 nodalia-tiff = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", version = "=0.1.0" }
 nodalia-pdf = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", version = "=0.1.0", default-features = false, features = ["write"] }
 # In-app updates from this app's GitHub releases, with the update windows for egui.
-nodalia-caption = { git = "https://github.com/getnodalia/nodalia-design", rev = "e862fd8e6151bde3903a45d0f659fd0087652011" }
-nodalia-open = { git = "https://github.com/getnodalia/nodalia-design", rev = "9f6840e101ee411be1e8e2105f797dbe593b37fe" }
-nodalia-update = { git = "https://github.com/getnodalia/nodalia-design", rev = "ab812bf438e0b089d6bf0ef39e7925a4dc9f7b00", features = ["egui"] }
-nodalia-app-icon = { git = "https://github.com/getnodalia/nodalia-design", rev = "39bd314b7a2cb09b6634251e7f200e9ddbad7ec3", features = ["egui"] }
-nodalia-assistant = { git = "https://github.com/getnodalia/nodalia-design", rev = "c70ef8286770f70fdeedc88be6c1c963cdd7652a", features = ["egui"] }
-nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "c70ef8286770f70fdeedc88be6c1c963cdd7652a", features = ["egui", "creator"] }
-nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "9b0cbafc101ee15a931d1e24282c58ba44459e0b", features = ["color-emoji"] }
+nodalia-caption = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2" }
+nodalia-open = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2" }
+nodalia-update = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui"] }
+nodalia-app-icon = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui"] }
+nodalia-assistant = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui"] }
+nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui", "creator"] }
+nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["color-emoji"] }
 nodalia-wordmodel = { git = "https://github.com/getnodalia/foundation", rev = "ed198d48e439de04f0645a9e068a2840da9abab2", version = "=0.1.0" }
 nodalia-docx = { git = "https://github.com/getnodalia/foundation", rev = "ed198d48e439de04f0645a9e068a2840da9abab2", version = "=0.1.0" }
 nodalia-mcp-server = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", version = "=0.1.0" }
@@ -98,7 +98,7 @@ nodalia-xls = { git = "https://github.com/getnodalia/foundation", rev = "ed198d4
 nodalia-xlsx = { git = "https://github.com/getnodalia/foundation", rev = "ed198d48e439de04f0645a9e068a2840da9abab2", version = "=0.1.0" }
 nodalia-xml = { git = "https://github.com/getnodalia/foundation", rev = "cb91aceff7e97a477858d699b5f41c0f68e7ed1b", version = "=1.0.0" }
 nodalia-zip = { git = "https://github.com/getnodalia/foundation", rev = "4582fe5e3b48617c25c013f89de046fdff0b28cd", version = "=1.0.0" }
-cfb = "0.15"
+cfb = "0.17"
 # Legacy text encodings (GBK/GB18030, Big5, Shift_JIS, EUC-KR, single-byte code pages) for plain
 # encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause). Used by the engine and as the formats
 # test oracle. Named and unlabelled text files use nodalia-mime's detect feature.
@@ -113,7 +113,7 @@ hmac = "0.13"
 nodalia-base64 = { git = "https://github.com/getnodalia/foundation", rev = "4c45e7ad7461af80f0fdf3da1e99c21b11c42939", version = "=1.0.0" }
 # Independent reference for recovery data and DOCX fixtures.
 base64 = "0.23"
-getrandom = "0.3"
+getrandom = "0.4"
 zeroize = "1"
 # Unix open flags (O_NONBLOCK for the engine's checked file reads, #3666); already in the lock as a
 # dependency of other crates.
@@ -122,13 +122,13 @@ libc = "0.2"
 # time
 
 # ui
-egui = "0.37"
-egui_extras = { version = "0.37", default-features = false }
-eframe = { version = "0.37", default-features = false }
-egui_kittest = "0.37"
+egui = "0.38"
+egui_extras = { version = "0.38", default-features = false }
+eframe = { version = "0.38", default-features = false }
+egui_kittest = "0.38"
 # A monotonic clock that works on native and in the browser (`performance.now()`).
 web-time = "1.1"
-rfd = "0.17"
+rfd = "0.18"
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 
 [workspace.lints.rust]

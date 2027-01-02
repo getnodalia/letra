@@ -9,7 +9,7 @@ description = "Letra egui front end (Word-style ribbon UI); swappable: nothing b
 workspace = true
 
 [dependencies]
-nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "412a4fa0e166ec5843ba6711e8dac83e9c3c5089" }
+nodalia-ui = { git = "https://github.com/getnodalia/foundation", rev = "e511df343e346e5fba29d2f6377e296996760975" }
 # Interface translations: lookup, fallback, plurals and system-locale matching over the nodalia-i18n
 # catalogs that `build.rs` embeds from `NODALIA_I18N_DIR` (getnodalia/foundation (vendor/nodalia-i18n), pinned in
 # `nodalia-i18n.rev`). The shared UI re-exports the same Foundation types.
@@ -19,7 +19,7 @@ nodalia-theme = { workspace = true }
 nodalia-arco = { workspace = true }
 nodalia-caption.workspace = true
 # One native window per open document: the window list, the Window menu and the egui viewports.
-nodalia-window = { git = "https://github.com/getnodalia/foundation", rev = "cc4a0d8d7e54ccbc4de8858d813129011336eaad", features = ["egui"] }
+nodalia-window = { git = "https://github.com/getnodalia/foundation", rev = "e511df343e346e5fba29d2f6377e296996760975", features = ["egui"] }
 letra-geom = { workspace = true, features = ["image"] }
 letra-doc = { workspace = true }
 letra-fonts = { workspace = true }
@@ -43,7 +43,7 @@ sys-locale = { version = "0.3", features = ["js"] }
 # `desktop_theme.rs`). Already in the tree, with these features, through egui's own accessibility
 # bus; pinned to one version so nothing is built twice.
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "=5.19.2"
+zbus = "=5.19.3"
 
 # Comment times in the user's own time zone (`local_time.rs`); the web app asks the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -69,4 +69,4 @@ egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 nodalia-zip = { workspace = true }
 # #2726's regression test: the consumer the Windows adapter runs, fed with our updates.
 # Pinned to the version egui already brings into the tree, so nothing is built twice.
-accesskit_consumer = "=0.39.2"
+accesskit_consumer = "=0.39.3"
