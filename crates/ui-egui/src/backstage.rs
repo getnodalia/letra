@@ -346,8 +346,8 @@ fn works_without_document(page: &str) -> bool {
 
 /// A page's title, as `nodalia_theme::office::page` draws it.
 fn heading(ui: &mut Ui, s: &str) {
-    ui.label(egui::RichText::new(tl!(s)).font(regular(28.0)));
-    ui.add_space(18.0);
+    let look = look(ui);
+    office::page(ui, &look, tl!(s), |_| {});
 }
 
 /// A section's heading on a page, as `nodalia_theme::office::section` draws it.

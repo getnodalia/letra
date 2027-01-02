@@ -562,16 +562,26 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
         ui.label(egui::RichText::new(&app.export_error).color(ui.visuals().error_fg_color));
         ui.add_space(6.0);
     }
-    // One filled button a format, wrapping to the width: thirteen full-width rows were a list
-    // to read; these are a set to pick from.
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        for &(label, ext) in EXPORT_FORMATS {
-            if crate::backstage::quiet(ui, "", tl!(label)).clicked() {
-                app.export_dialog(ext);
-            }
-        }
-    });
+    use nodalia_theme::office_file as file;
+    let look = crate::backstage::look(ui);
+    let formats: Vec<_> = EXPORT_FORMATS
+        .iter()
+        .map(|&(label, ext)| {
+            let icon = match ext {
+                "html" => "globe",
+                "png" => "image",
+                "xml" | EXPORT_WORD_2003 | "md" | "tex" => "code",
+                "txt" | "rtf" => "text",
+                "ott" => "pages",
+                "pdf" => "file-text",
+                _ => "book",
+            };
+            file::Action::new(icon, tl!(label), "")
+        })
+        .collect();
+    if let Some(i) = file::choices(ui, &look, &formats, None) {
+        app.export_dialog(EXPORT_FORMATS[i].1);
+    }
     // Linux and the BSDs (#3535): Letra's own browser when the system dialog doesn't appear.
     #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
     {
