@@ -21,7 +21,8 @@ fn write_copy(app: &WordApp, name: &str) -> Result<Vec<u8>, String> {
 
 pub(super) fn open(app: &mut WordApp, ui: &mut Ui) -> bool {
     let lang = crate::i18n::current().code();
-    nodalia_cloud_ui::copies::open_document(ui, "letra", lang, "docx", |name, data, remote| {
+    let action = format!("{} · {}", tl!("Microsoft 365"), tl!("Open link"));
+    nodalia_cloud_ui::copies::open_document_with_label(ui, "letra", lang, "docx", Some(&action), |name, data, remote| {
         read_copy(app, name, data)?;
         if let Some(remote) = remote {
             app.cloud_saves.bind(app.session.document_id(), remote);

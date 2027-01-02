@@ -253,7 +253,7 @@ can be used without committing Word output.
 
 | Date | Change | Summary |
 |---|---|---|
-| 2027-01-02 | minor | The pilot supplies the Microsoft client ID by default. Users can switch accounts if Microsoft requires administrator approval. Opening an independent copy still leaves the original intact. No score change. |
+| 2027-01-02 | minor | The pilot supplies the Microsoft client ID by default and draws its Open link button using the Letra catalog. Users can switch accounts if Microsoft requires administrator approval. Opening an independent copy still leaves the original intact. No score change. |
 | 2027-01-01 | minor | Microsoft 365 shared links pilot. Opt-in Microsoft 365 links open independent DOCX copies on desktop. Saving a copy leaves the shared original intact. Live tenant verification pending. Scores unchanged. |
 | 2026-10-26 | trivial | View › Window across the native windows (#322): View catalog 26/29 → 29/29; View row text only, percentages unchanged |
 | 2026-10-30 | trivial | Equations: `\int`, `\sum` and the other n-ary operators typed with AutoCorrect wait for their limits: `_x^y` then Space gives the operator its limits, Space alone builds it without, and the operand typed next goes inside it; any character that can't continue `\name` corrects it (`\int_0^1`); observed in Word for Windows on #4938 (#4917); no percentage change |
